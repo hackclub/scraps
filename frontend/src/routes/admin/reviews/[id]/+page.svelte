@@ -21,6 +21,7 @@
 	} from '@lucide/svelte';
 	import ProjectPlaceholder from '$lib/components/ProjectPlaceholder.svelte';
 	import Markdown from '$lib/components/Markdown.svelte';
+	import TrustDot, { type TrustLevel } from '$lib/components/admin/TrustDot.svelte';
 	import { getUser, requireLogin } from '$lib/auth-client';
 	import { API_URL, serverConfig } from '$lib/config';
 	import { formatHours, reviewerScoreMultiplier } from '$lib/utils';
@@ -98,13 +99,17 @@
 	}
 
 	let hackatimeUserId = $state<number | null>(null);
-	let hackatimeSuspected = $state(false);
+	let hackatimeTrustLevel = $state<TrustLevel | null>(null);
 	let hackatimeBanned = $state(false);
 	let hackatimeProjects = $state<
 		{ name: string; hours: number; found: boolean; aiHours: number | null }[]
 	>([]);
 	let aiHoursKnown = $derived(hackatimeProjects.some((h) => h.found && h.aiHours != null));
 	let aiHoursTotal = $derived(hackatimeProjects.reduce((s, h) => s + (h.aiHours ?? 0), 0));
+	let hackatimeTotal = $derived(hackatimeProjects.reduce((s, h) => s + h.hours, 0));
+	let nonAiHoursTotal = $derived(Math.max(0, hackatimeTotal - aiHoursTotal));
+	const AI_HOURS_CREDIT = 1 / 3;
+	let aiDeflation = $derived(aiHoursTotal * (1 - AI_HOURS_CREDIT));
 	let yswsDuplicates = $state<YswsDuplicate[]>([]);
 	let loading = $state(true);
 	let submitting = $state(false);
@@ -139,7 +144,9 @@
 		overlappingProjects.reduce((sum: number, op: OverlappingProject) => sum + op.hours, 0)
 	);
 	// The pre-filled suggestion: logged hours minus overlap deductions.
-	let suggestedHours = $derived(project ? Math.max(0, project.hours - deductedHours) : 0);
+	let suggestedHours = $derived(
+		project ? Math.max(0, project.hours - deductedHours - aiDeflation) : 0
+	);
 	// The reviewer's "hours to approve": what scraps are granted on and what goes
 	// to Airtable. Defaults to the suggestion until the reviewer edits it.
 	let effectiveHours = $derived(hoursOverride ?? suggestedHours);
@@ -234,9 +241,10 @@
 	});
 
 	let hoursOverrideError = $derived(
-		hoursOverride !== undefined && project && hoursOverride > project.hours
-			? `Approved hours cannot exceed logged hours (${formatHours(project.hours)}h)`
-			: null
+		hoursOverride != null && hoursOverride < 0 ? 'Approved hours cannot be negative' : null
+	);
+	let hoursAboveLogged = $derived(
+		!hoursOverrideError && hoursOverride != null && project != null && hoursOverride > project.hours + 1e-9
 	);
 
 	let confirmAction = $state<'approved' | 'denied' | 'permanently_rejected' | null>(null);
@@ -251,7 +259,7 @@
 			requireLogin();
 			return;
 		}
-		if ((user.role !== 'admin' && user.role !== 'reviewer' && user.role !== 'creator')) {
+		if (user.role !== 'admin' && user.role !== 'reviewer' && user.role !== 'creator') {
 			goto('/dashboard');
 			return;
 		}
@@ -276,7 +284,7 @@
 				reviews = data.reviews || [];
 				overlappingProjects = data.overlappingProjects || [];
 				hackatimeUserId = data.hackatimeUserId ?? null;
-				hackatimeSuspected = data.hackatimeSuspected || false;
+				hackatimeTrustLevel = data.hackatimeTrustLevel ?? null;
 				hackatimeBanned = data.hackatimeBanned || false;
 				hackatimeProjects = data.hackatimeProjects ?? [];
 				projectInternalNotes = data.projectInternalNotes || '';
@@ -542,20 +550,6 @@
 						</div>
 					</div>
 				{/if}
-				{#if hackatimeSuspected}
-					<div class="mb-6 rounded-2xl border-4 border-orange-500 bg-orange-50 p-4">
-						<div class="flex items-center gap-3">
-							<ShieldAlert size={20} class="text-orange-600" />
-							<div>
-								<p class="font-bold text-orange-800">hackatime suspected</p>
-								<p class="text-sm text-orange-700">
-									this user is flagged as suspected on hackatime. please review their activity
-									carefully.
-								</p>
-							</div>
-						</div>
-					</div>
-				{/if}
 
 				<!-- YSWS Duplicate Banner -->
 				{#if yswsDuplicates.length > 0}
@@ -699,8 +693,11 @@
 											<span class="font-bold">
 												{formatHours(hp.hours)}h
 												{#if hp.aiHours != null}
-													<span class="font-normal {hp.aiHours > 0 ? 'text-orange-600' : 'text-gray-500'}"
-														>({formatHours(hp.aiHours)}h ai)</span
+													<span class="font-normal text-gray-500"
+														>({formatHours(Math.max(0, hp.hours - hp.aiHours))}h non-ai,
+														<span class={hp.aiHours > 0 ? 'text-orange-600' : ''}
+															>{formatHours(hp.aiHours)}h ai</span
+														>)</span
 													>
 												{/if}
 											</span>
@@ -713,9 +710,13 @@
 									class="mt-1 flex items-center justify-between gap-2 border-t-2 border-black pt-1 font-bold"
 								>
 									<span>total</span>
-									<span>{formatHours(hackatimeProjects.reduce((s, h) => s + h.hours, 0))}h</span>
+									<span>{formatHours(hackatimeTotal)}h</span>
 								</li>
 								{#if aiHoursKnown}
+									<li class="flex items-center justify-between gap-2">
+										<span>non-ai coding</span>
+										<span>{formatHours(nonAiHoursTotal)}h</span>
+									</li>
 									<li
 										class="flex items-center justify-between gap-2 {aiHoursTotal > 0
 											? 'font-bold text-orange-600'
@@ -724,6 +725,20 @@
 										<span>labeled as ai coding</span>
 										<span>{formatHours(aiHoursTotal)}h</span>
 									</li>
+									{#if aiHoursTotal > 0}
+										<li
+											class="mt-1 flex items-center justify-between gap-2 border-t-2 border-black pt-1 font-bold"
+										>
+											<span
+												>counted <span class="font-normal text-gray-500"
+													>(non-ai + ⅓ ai = {formatHours(nonAiHoursTotal)} + {formatHours(
+														aiHoursTotal * AI_HOURS_CREDIT
+													)})</span
+												></span
+											>
+											<span>{formatHours(nonAiHoursTotal + aiHoursTotal * AI_HOURS_CREDIT)}h</span>
+										</li>
+									{/if}
 								{/if}
 							</ul>
 						</div>
@@ -777,7 +792,9 @@
 								new total.
 							</p>
 							{#if previousShip}
-								<div class="mb-3 rounded-lg border-2 border-blue-600 bg-white p-3 text-sm text-blue-900">
+								<div
+									class="mb-3 rounded-lg border-2 border-blue-600 bg-white p-3 text-sm text-blue-900"
+								>
 									<p class="mb-2 font-bold">
 										last approved
 										{#if previousShip.approvedAt}
@@ -800,7 +817,9 @@
 											</span>
 										{/if}
 										{#if previousShip.loggedHoursThen != null && previousShip.newHours != null}
-											<span class="rounded-full border-2 border-black bg-blue-200 px-3 py-1 text-black">
+											<span
+												class="rounded-full border-2 border-black bg-blue-200 px-3 py-1 text-black"
+											>
 												logged: {formatHours(previousShip.loggedHoursThen)}h → {formatHours(
 													previousShip.loggedHoursNow
 												)}h ({previousShip.newHours >= 0 ? '+' : ''}{formatHours(
@@ -811,8 +830,9 @@
 											<span
 												class="rounded-full border-2 border-yellow-600 bg-yellow-100 px-3 py-1 text-yellow-800"
 											>
-												logged at approval: unknown (now {formatHours(previousShip.loggedHoursNow)}h).
-												check the last internal note for cuts
+												logged at approval: unknown (now {formatHours(
+													previousShip.loggedHoursNow
+												)}h). check the last internal note for cuts
 											</span>
 										{/if}
 									</div>
@@ -918,7 +938,10 @@
 								<div class="h-12 w-12 rounded-full border-2 border-black bg-gray-200"></div>
 							{/if}
 							<div class="flex-1">
-								<p class="font-bold">{projectUser.username || 'unknown'}</p>
+								<div class="flex flex-wrap items-center gap-2">
+									<p class="font-bold">{projectUser.username || 'unknown'}</p>
+									<TrustDot level={hackatimeTrustLevel} />
+								</div>
 								{#if projectUser.email}
 									<p class="text-sm text-gray-500">{projectUser.email}</p>
 								{/if}
@@ -1004,6 +1027,8 @@
 					<h2 class="mb-4 text-xl font-bold">project internal notes</h2>
 					<textarea
 						bind:value={projectInternalNotes}
+						spellcheck="true"
+						lang="en"
 						rows="5"
 						placeholder="Notes about this project (visible to reviewers only)"
 						class="w-full resize-none rounded-lg border-2 border-black bg-white px-4 py-2 focus:border-dashed focus:outline-none"
@@ -1026,6 +1051,8 @@
 						<h2 class="mb-4 text-xl font-bold">user internal notes</h2>
 						<textarea
 							bind:value={userInternalNotes}
+							spellcheck="true"
+							lang="en"
 							rows="5"
 							placeholder="Notes about this user (visible to reviewers only)"
 							class="w-full resize-none rounded-lg border-2 border-black bg-white px-4 py-2 focus:border-dashed focus:outline-none"
@@ -1074,21 +1101,38 @@
 								>hours to approve <span class="font-normal text-gray-500"
 									>(logged {formatHours(project.hours)}h{#if deductedHours > 0}, −{formatHours(
 											deductedHours
-										)}h overlap{/if} → suggested {formatHours(suggestedHours)}h)</span
+										)}h overlap{/if}{#if aiDeflation > 0}, −{formatHours(aiDeflation)}h ai (⅔ of {formatHours(
+											aiHoursTotal
+										)}h){/if} → suggested {formatHours(suggestedHours)}h)</span
 								></label
 							>
 							<input
 								type="number"
 								step="0.1"
 								min="0"
-								max={project.hours}
 								bind:value={hoursOverride}
 								class="w-full rounded-lg border-2 px-4 py-2 focus:border-dashed focus:outline-none {hoursOverrideError
 									? 'border-red-500'
-									: 'border-black'}"
+									: hoursAboveLogged
+										? 'border-yellow-500'
+										: 'border-black'}"
 							/>
 							{#if hoursOverrideError}
 								<p class="mt-1 text-sm text-red-500">{hoursOverrideError}</p>
+							{:else if hoursAboveLogged}
+								<p class="mt-1 text-sm text-yellow-700">
+									more than logged ({formatHours(project.hours)}h): +{formatHours(
+										(hoursOverride ?? 0) - project.hours
+									)}h. explain why in the internal justification.
+								</p>
+							{/if}
+							{#if aiDeflation > 0}
+								<p class="mt-1 text-sm text-orange-600">
+									hours deflated by {formatHours(aiDeflation)}h because of the ⅓ ai rule ({formatHours(
+										aiHoursTotal
+									)}h ai coding → {formatHours(aiHoursTotal * AI_HOURS_CREDIT)}h counted). you can still
+									change the number.
+								</p>
 							{/if}
 						</div>
 
@@ -1173,6 +1217,8 @@
 							>
 							<textarea
 								bind:value={internalJustification}
+								spellcheck="true"
+								lang="en"
 								rows="6"
 								placeholder="Internal notes about this review decision"
 								class="w-full resize-y rounded-lg border-2 border-black px-4 py-2 focus:border-dashed focus:outline-none"
@@ -1213,6 +1259,8 @@
 							{/if}
 							<textarea
 								bind:value={feedbackForAuthor}
+								spellcheck="true"
+								lang="en"
 								rows="4"
 								placeholder="Shown to the project author on approval (in the payout flow) or via Slack DM on denial."
 								class="w-full resize-none rounded-lg border-2 border-black px-4 py-2 focus:border-dashed focus:outline-none"
@@ -1277,6 +1325,8 @@
 					<textarea
 						id="rejection-reason-box"
 						bind:value={rejectionReason}
+						spellcheck="true"
+						lang="en"
 						rows="3"
 						placeholder="This will be sent to the user via Slack DM."
 						class="w-full resize-none rounded-lg border-2 border-black px-4 py-2 focus:border-dashed focus:outline-none"

@@ -13,8 +13,16 @@
 			answer: $t.faq.whatIsScrapsAnswer
 		},
 		{
+			question: $t.faq.isThisGambling,
+			answer: $t.faq.isThisGamblingAnswer
+		},
+		{
 			question: $t.faq.howDoIEarnScraps,
 			answer: $t.faq.howDoIEarnScrapsAnswer
+		},
+		{
+			question: $t.faq.canISubmitAnyProject,
+			answer: $t.faq.canISubmitAnyProjectAnswer
 		},
 		{
 			question: $t.faq.whatIsHackatime,
@@ -29,16 +37,24 @@
 			answer: $t.faq.whatIsRefineryAnswer
 		},
 		{
-			question: $t.faq.howLongDoesReviewTake,
-			answer: $t.faq.howLongDoesReviewTakeAnswer
+			question: $t.faq.whatIfIWin,
+			answer: $t.faq.whatIfIWinAnswer
 		},
 		{
 			question: $t.faq.whatIfILoseRoll,
 			answer: $t.faq.whatIfILoseRollAnswer
 		},
 		{
-			question: $t.faq.canISubmitAnyProject,
-			answer: $t.faq.canISubmitAnyProjectAnswer
+			question: $t.faq.howLongDoesReviewTake,
+			answer: $t.faq.howLongDoesReviewTakeAnswer
+		},
+		{
+			question: $t.faq.doubleDipping,
+			answer: $t.faq.doubleDippingAnswer
+		},
+		{
+			question: $t.faq.aiUsage,
+			answer: $t.faq.aiUsageAnswer
 		},
 		{
 			question: $t.faq.howDoIGetStarted,
@@ -61,6 +77,10 @@
 	<div class="mb-12 text-center">
 		<h1 class="mb-4 text-4xl font-bold md:text-5xl">{$t.faq.title}</h1>
 		<p class="text-lg text-gray-600">{$t.faq.subtitle}</p>
+	</div>
+
+	<div class="mb-8 rounded-2xl border-4 border-black bg-yellow-100 p-4 text-center font-bold">
+		{$t.faq.endsNotice}
 	</div>
 
 	<div class="space-y-4">

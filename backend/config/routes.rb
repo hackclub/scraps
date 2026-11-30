@@ -169,6 +169,7 @@ Rails.application.routes.draw do
     get    "users/:id/timeline",              to: "admin#user_timeline"
     post   "users/:id/reject-all-orders",     to: "admin#reject_all_orders"
     post   "users/:id/adjust-balance",        to: "admin#adjust_balance"
+    post   "users/:id/fetch-address",         to: "admin#fetch_user_address"
     delete "bonuses/:id",                     to: "admin#delete_bonus"
 
     # Reviews

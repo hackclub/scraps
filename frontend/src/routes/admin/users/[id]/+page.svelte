@@ -20,12 +20,14 @@
 		Monitor,
 		MessageCircle,
 		XCircle,
-		Scale
+		Scale,
+		MapPin
 	} from '@lucide/svelte';
 	import { getUser } from '$lib/auth-client';
 	import { API_URL } from '$lib/config';
 	import { formatHours } from '$lib/utils';
 	import { t } from '$lib/i18n';
+	import TrustDot, { type TrustLevel } from '$lib/components/admin/TrustDot.svelte';
 
 	let { data } = $props();
 
@@ -70,6 +72,27 @@
 		role: string;
 		internalNotes: string | null;
 		createdAt: string;
+		legalFirstName?: string | null;
+		legalLastName?: string | null;
+		phone?: string | null;
+		addressLine1?: string | null;
+		addressLine2?: string | null;
+		addressCity?: string | null;
+		addressState?: string | null;
+		addressPostalCode?: string | null;
+		addressCountry?: string | null;
+	}
+
+	interface ShippingAddress {
+		firstName: string | null;
+		lastName: string | null;
+		address1: string | null;
+		address2: string | null;
+		city: string | null;
+		state: string | null;
+		postalCode: string | null;
+		country: string | null;
+		phone: string | null;
 	}
 
 	interface CurrentUser {
@@ -147,9 +170,53 @@
 	let projects = $state<Project[]>([]);
 	let stats = $state<UserStats | null>(null);
 	let retainedShop = $state<RetainedShop | null>(null);
-	let hackatimeSuspected = $state(false);
+	let hackatimeTrustLevel = $state<TrustLevel | null>(null);
 	let hackatimeBanned = $state(false);
 	let hackatimeUserId = $state<number | null>(null);
+
+	let address = $state<ShippingAddress | null>(null);
+	let fetchingAddress = $state(false);
+	let addressError = $state<string | null>(null);
+	let addressFetchedAt = $state<Date | null>(null);
+
+	function addressFromUser(u: TargetUser): ShippingAddress | null {
+		if (!u.addressLine1) return null;
+		return {
+			firstName: u.legalFirstName ?? null,
+			lastName: u.legalLastName ?? null,
+			address1: u.addressLine1,
+			address2: u.addressLine2 ?? null,
+			city: u.addressCity ?? null,
+			state: u.addressState ?? null,
+			postalCode: u.addressPostalCode ?? null,
+			country: u.addressCountry ?? null,
+			phone: u.phone ?? null
+		};
+	}
+
+	async function fetchAddress() {
+		if (!targetUser || fetchingAddress) return;
+		fetchingAddress = true;
+		addressError = null;
+		try {
+			const res = await fetch(`${API_URL}/admin/users/${targetUser.id}/fetch-address`, {
+				method: 'POST',
+				credentials: 'include'
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok || data.error) {
+				addressError = data.error || `failed to fetch address (${res.status})`;
+				return;
+			}
+			address = data.address ?? null;
+			addressFetchedAt = new Date();
+			if (!address) addressError = 'no address on their hack club account';
+		} catch {
+			addressError = 'failed to fetch address';
+		} finally {
+			fetchingAddress = false;
+		}
+	}
 
 	let actionModal = $state<'reject' | 'adjust' | null>(null);
 	let actionAmount = $state<number | null>(null);
@@ -258,11 +325,12 @@
 			if (userResponse.ok) {
 				const result = await userResponse.json();
 				targetUser = result.user;
+				address = result.user ? addressFromUser(result.user) : null;
 				projects = result.projects || [];
 				stats = result.stats;
 				retainedShop = result.retainedShop || null;
 				orders = result.orders || [];
-				hackatimeSuspected = result.hackatimeSuspected || false;
+				hackatimeTrustLevel = result.hackatimeTrustLevel ?? null;
 				hackatimeBanned = result.hackatimeBanned || false;
 				hackatimeUserId = result.hackatimeUserId ?? null;
 				editingNotes = result.user?.internalNotes || '';
@@ -633,6 +701,7 @@
 								>
 									{targetUser.role}
 								</span>
+								<TrustDot level={hackatimeTrustLevel} />
 							</div>
 							{#if targetUser.email}
 								<p class="truncate text-sm text-gray-600">{targetUser.email}</p>
@@ -721,6 +790,43 @@
 							<span>change balance</span>
 						</button>
 					</div>
+
+					<div class="rounded-2xl border-4 border-black p-4">
+						<div class="mb-2 flex items-center justify-between gap-2">
+							<h2 class="flex items-center gap-1.5 font-bold"><MapPin size={16} /> address</h2>
+							<button
+								onclick={fetchAddress}
+								disabled={fetchingAddress}
+								class="cursor-pointer rounded-full border-2 border-black px-3 py-0.5 text-xs font-bold transition-all hover:border-dashed disabled:cursor-wait disabled:opacity-50"
+							>
+								{fetchingAddress ? 'fetching...' : 'fetch address'}
+							</button>
+						</div>
+						{#if address}
+							<div class="text-sm select-all">
+								<p class="font-bold">
+									{[address.firstName, address.lastName].filter(Boolean).join(' ') || 'no legal name'}
+								</p>
+								<p>{address.address1}</p>
+								{#if address.address2}<p>{address.address2}</p>{/if}
+								<p>
+									{[address.city, address.state, address.postalCode].filter(Boolean).join(', ')}
+								</p>
+								<p>{address.country}</p>
+								{#if address.phone}<p class="mt-1 text-gray-600">{address.phone}</p>{/if}
+							</div>
+						{:else if !addressError}
+							<p class="text-sm text-gray-500">no address saved</p>
+						{/if}
+						{#if addressError}
+							<p class="mt-1 text-sm text-red-600">{addressError}</p>
+						{/if}
+						{#if addressFetchedAt}
+							<p class="mt-1 text-xs text-gray-400">
+								fetched from hack club auth at {addressFetchedAt.toLocaleTimeString()}
+							</p>
+						{/if}
+					</div>
 				{/if}
 
 				{#if hackatimeBanned}
@@ -732,20 +838,6 @@
 								<p class="text-sm text-red-700">
 									this user is banned on hackatime. they will be redirected to fraud.hackclub.com on
 									login.
-								</p>
-							</div>
-						</div>
-					</div>
-				{/if}
-				{#if hackatimeSuspected}
-					<div class="rounded-2xl border-4 border-orange-500 bg-orange-50 p-3">
-						<div class="flex items-center gap-3">
-							<ShieldAlert size={20} class="text-orange-600" />
-							<div>
-								<p class="font-bold text-orange-800">hackatime suspected</p>
-								<p class="text-sm text-orange-700">
-									this user is flagged as suspected on hackatime. please review their activity
-									carefully.
 								</p>
 							</div>
 						</div>

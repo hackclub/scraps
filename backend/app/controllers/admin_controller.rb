@@ -2,7 +2,7 @@ class AdminController < ApplicationController
   class GachaponError < StandardError; end
 
   before_action :authenticate_reviewer, only: %i[budget stats users show_user update_notes projects_index update_project_notes reviews show_review submit_review sync_hours]
-  before_action :authenticate_admin, only: %i[update_role user_bonuses delete_bonus orders orders_needs_info_count show_order update_order fulfill_orders update_order_notes delete_order restore_order undo_order_preview undo_order reject_all_orders adjust_balance shop_items create_shop_item update_shop_item delete_shop_item gachapons create_gachapon update_gachapon delete_gachapon news_index create_news update_news delete_news compute_pricing compute_roll_costs unship_project user_timeline unified_duplicates site_settings update_site_setting login_allowlist login_allowlist_users add_login_allowlist delete_login_allowlist raffle_tickets item_suggestions delete_item_suggestion]
+  before_action :authenticate_admin, only: %i[update_role user_bonuses delete_bonus orders orders_needs_info_count show_order update_order fulfill_orders update_order_notes delete_order restore_order undo_order_preview undo_order reject_all_orders adjust_balance shop_items create_shop_item update_shop_item delete_shop_item gachapons create_gachapon update_gachapon delete_gachapon news_index create_news update_news delete_news compute_pricing compute_roll_costs unship_project user_timeline unified_duplicates site_settings update_site_setting login_allowlist login_allowlist_users add_login_allowlist delete_login_allowlist raffle_tickets item_suggestions delete_item_suggestion fetch_user_address]
   before_action :authenticate_creator, only: %i[delete_user]
 
   def site_settings
@@ -175,12 +175,16 @@ class AdminController < ApplicationController
     ht_suspected = false
     ht_banned = false
     ht_user_id = nil
+    ht_trust = nil
     if target["email"].present?
       begin
         ht = HackatimeService.get_user(target["email"], target["slack_id"])
-        ht_user_id = ht[:user_id]
-        ht_suspected = ht[:suspected] || false
-        ht_banned = ht[:banned] || false
+        if ht
+          ht_user_id = ht[:user_id]
+          ht_suspected = ht[:suspected] || false
+          ht_banned = ht[:banned] || false
+          ht_trust = hackatime_trust_level(ht)
+        end
       rescue StandardError; end
     end
     ht_user_id ||= conn.select_value("SELECT hackatime_user_id FROM users WHERE id = #{target_id}")&.to_i
@@ -203,6 +207,7 @@ class AdminController < ApplicationController
       },
       hackatime_suspected: ht_suspected,
       hackatime_banned: ht_banned,
+      hackatime_trust_level: ht_trust,
       hackatime_user_id: ht_user_id,
       projects: projects,
       stats: stats,
@@ -315,6 +320,17 @@ class AdminController < ApplicationController
     render_json({ success: true })
   end
 
+  def fetch_user_address
+    user = User.find_by(id: params[:id].to_i)
+    return render_json({ error: "User not found" }, status: :not_found) unless user
+
+    result = AccountAddressService.resync!(user)
+    return render_json({ error: "Couldn't reach Hack Club Auth for this user. They need to log in again." }, status: :unprocessable_entity) if result == :reauth_required
+
+    row = AccountAddressService.user_row(ActiveRecord::Base.connection, user.id)
+    render_json({ address: AccountAddressService.shipping_hash(row), complete: !AccountAddressService.missing?(row) })
+  end
+
   def user_bonuses
     rows = ActiveRecord::Base.connection.select_all(<<~SQL).to_a
       SELECT ub.id, ub.amount, ub.reason, ub.given_by, u.username AS given_by_username, ub.created_at
@@ -368,6 +384,7 @@ class AdminController < ApplicationController
     ht_user_id = nil
     ht_suspected = false
     ht_banned = false
+    ht_trust = nil
     if project_user&.dig("email")
       begin
         ht = HackatimeService.get_user(project_user["email"], project_user["slack_id"])
@@ -375,6 +392,7 @@ class AdminController < ApplicationController
           ht_user_id = ht[:user_id]
           ht_suspected = ht[:suspected] || false
           ht_banned = ht[:banned] || false
+          ht_trust = hackatime_trust_level(ht)
         end
       rescue StandardError; end
     end
@@ -434,6 +452,7 @@ class AdminController < ApplicationController
       hackatime_user_id: ht_user_id,
       hackatime_suspected: ht_suspected,
       hackatime_banned: ht_banned,
+      hackatime_trust_level: ht_trust,
       hackatime_projects: ht_breakdown,
       project_internal_notes: project["internal_notes"],
       ysws_duplicates: ysws_dupes,
@@ -466,7 +485,7 @@ class AdminController < ApplicationController
     conn = ActiveRecord::Base.connection
     project = conn.select_one("SELECT * FROM projects WHERE id = #{project_id}")
     return render_json({ error: "Project not found" }, status: :not_found) unless project
-    return render_json({ error: "Approved hours cannot exceed logged hours" }) if approved_hours && approved_hours > project["hours"].to_f
+    return render_json({ error: "Approved hours cannot be negative" }) if approved_hours && approved_hours < 0
     return render_json({ error: "Cannot review a deleted project" }) if project["deleted"].to_i == 1
     return render_json({ error: "Project is not marked for review" }) unless project["status"] == "waiting_for_review"
 
@@ -1767,6 +1786,14 @@ class AdminController < ApplicationController
     plan[:history_ids] = history.map { |h| h["id"].to_i }
     plan[:upgrade_refund] = history.sum { |h| h["cost"].to_i }
     plan
+  end
+
+  def hackatime_trust_level(ht)
+    level = ht[:trust_level].to_s
+    return level if %w[blue green yellow red].include?(level)
+    return "red" if ht[:banned]
+    return "yellow" if ht[:suspected]
+    "blue"
   end
 
   def authenticate_reviewer
