@@ -45,6 +45,7 @@
 		"animejs": "^4.5.0",
 		"better-auth": "^1.4.18",
 		"dompurify": "^3.4.16",
+		"jspdf": "^4.2.1",
 		"marked": "^17.0.3"
 	}
 }

@@ -147,7 +147,7 @@
 
 	onMount(async () => {
 		try {
-			ordersListUrl = `/admin/orders${localStorage.getItem('admin-orders-query') ?? ''}`;
+			ordersListUrl = localStorage.getItem('admin-orders-list-url') ?? '/admin/orders';
 		} catch {}
 		user = await getUser();
 		if (!user) {

@@ -578,7 +578,9 @@ class ShopController < ApplicationController
 
       won = pool.sample
       conn.execute("UPDATE shop_items SET count = count - 1, updated_at = NOW() WHERE id = #{won['id'].to_i}") unless infinite_stock?(won["count"])
-      conn.execute("UPDATE shop_orders SET shop_item_id = #{won['id'].to_i}, status = 'pending', updated_at = NOW() WHERE id = #{order_id}")
+      account = AccountAddressService.user_row(conn, current_user.id)
+      address_sql = AccountAddressService.missing?(account) ? "" : ", shipping_address = COALESCE(shipping_address, #{conn.quote(AccountAddressService.shipping_json(account))})"
+      conn.execute("UPDATE shop_orders SET shop_item_id = #{won['id'].to_i}, status = 'pending'#{address_sql}, updated_at = NOW() WHERE id = #{order_id}")
 
       { prize: won }
     end

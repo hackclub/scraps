@@ -379,6 +379,7 @@ class ProjectsController < ApplicationController
     end
 
     conn.execute("UPDATE projects SET deleted = 1, updated_at = NOW() WHERE id = #{params[:id].to_i}")
+    AirtableRemoveJob.enqueue_for_project(conn, params[:id])
     conn.execute(
       "INSERT INTO project_activity (user_id, project_id, action, created_at) VALUES (#{current_user.id}, #{params[:id].to_i}, 'project_deleted', NOW())"
     )

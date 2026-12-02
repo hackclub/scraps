@@ -17,15 +17,17 @@ class AdminController < ApplicationController
     render_json(SiteSetting.all_flags)
   end
 
+  COUNTS_AS_SHIPPED_SQL = "(status = 'shipped' OR scraps_paid_amount > 0) AND (deleted = 0 OR deleted IS NULL)".freeze
+
   def stats
     conn = ActiveRecord::Base.connection
 
     users_count = conn.select_one("SELECT COUNT(*) AS cnt FROM users")["cnt"].to_i
     projects_count = conn.select_one("SELECT COUNT(*) AS cnt FROM projects WHERE (deleted = 0 OR deleted IS NULL)")["cnt"].to_i
 
-    shipped = conn.select_all("SELECT id, user_id, hours, hours_override, hackatime_project, tier, tier_override FROM projects WHERE status = 'shipped' AND (deleted = 0 OR deleted IS NULL)").to_a
+    shipped = conn.select_all("SELECT id, user_id, hours, hours_override, hackatime_project, tier, tier_override FROM projects WHERE #{COUNTS_AS_SHIPPED_SQL}").to_a
     pending = conn.select_all("SELECT id, user_id, hours, hours_override, hackatime_project FROM projects WHERE status = 'waiting_for_review'").to_a
-    in_progress = conn.select_all("SELECT id, user_id, hours, hours_override, hackatime_project FROM projects WHERE status = 'in_progress'").to_a
+    in_progress = conn.select_all("SELECT id, user_id, hours, hours_override, hackatime_project FROM projects WHERE status = 'in_progress' AND NOT (#{COUNTS_AS_SHIPPED_SQL})").to_a
 
     def raw_hours(p)
       (p["hours_override"] || p["hours"]).to_f
@@ -602,8 +604,12 @@ class AdminController < ApplicationController
       SELECT so.id, so.quantity, so.price_per_item, so.total_price, so.status, so.order_type,
              so.notes, so.internal_notes, so.user_note, so.tracking_number, so.is_fulfilled, so.shipping_address, so.phone, so.created_at, so.size,
              so.fulfilled_at, so.fulfilled_by_id, fu.username AS fulfilled_by_username,
-             si.id AS item_id, si.name AS item_name, si.image AS item_image,
-             u.id AS user_id, u.username, u.avatar AS user_avatar, u.slack_id, u.email AS user_email
+             si.id AS item_id, si.name AS item_name, si.image AS item_image, si.hq AS item_hq,
+             u.id AS user_id, u.username, u.avatar AS user_avatar, u.slack_id, u.email AS user_email,
+             u.first_name AS acct_first_name, u.legal_first_name AS acct_legal_first_name, u.legal_last_name AS acct_legal_last_name,
+             u.phone AS acct_phone, u.address_line1 AS acct_address_line1, u.address_line2 AS acct_address_line2,
+             u.address_city AS acct_address_city, u.address_state AS acct_address_state,
+             u.address_postal_code AS acct_address_postal_code, u.address_country AS acct_address_country
       FROM shop_orders so
       INNER JOIN shop_items si ON si.id = so.shop_item_id
       INNER JOIN users u ON u.id = so.user_id
@@ -632,7 +638,8 @@ class AdminController < ApplicationController
     end.each(&:join)
 
     render_json(rows.map { |r|
-      { id: r["id"].to_i, quantity: r["quantity"].to_i, price_per_item: r["price_per_item"].to_i, total_price: r["total_price"].to_i, status: r["status"], order_type: r["order_type"], size: r["size"], notes: r["notes"], internal_notes: r["internal_notes"], user_note: r["user_note"], tracking_number: r["tracking_number"], is_fulfilled: r["is_fulfilled"], fulfilled_at: r["fulfilled_at"], fulfilled_by_id: r["fulfilled_by_id"]&.to_i, fulfilled_by_username: r["fulfilled_by_username"], shipping_address: r["shipping_address"], phone: r["phone"], created_at: r["created_at"], item_id: r["item_id"].to_i, item_name: r["item_name"], item_image: r["item_image"], user_id: r["user_id"].to_i, username: r["username"], user_avatar: r["user_avatar"], slack_id: r["slack_id"], email: r["user_email"], hackatime_banned: ban_map[r["user_email"]] || false }
+      { id: r["id"].to_i, quantity: r["quantity"].to_i, price_per_item: r["price_per_item"].to_i, total_price: r["total_price"].to_i, status: r["status"], order_type: r["order_type"], size: r["size"], notes: r["notes"], internal_notes: r["internal_notes"], user_note: r["user_note"], tracking_number: r["tracking_number"], is_fulfilled: r["is_fulfilled"], fulfilled_at: r["fulfilled_at"], fulfilled_by_id: r["fulfilled_by_id"]&.to_i, fulfilled_by_username: r["fulfilled_by_username"], shipping_address: r["shipping_address"], phone: r["phone"], created_at: r["created_at"], item_id: r["item_id"].to_i, item_name: r["item_name"], item_image: r["item_image"], hq: r["item_hq"], user_id: r["user_id"].to_i, username: r["username"], user_avatar: r["user_avatar"], slack_id: r["slack_id"], email: r["user_email"], hackatime_banned: ban_map[r["user_email"]] || false,
+        current_address: AccountAddressService.shipping_hash(r.select { |k, _| k.start_with?("acct_") }.transform_keys { |k| k.delete_prefix("acct_") }) }
     })
   end
 
@@ -1071,6 +1078,7 @@ class AdminController < ApplicationController
     size_variants = (params[:sizeVariants] || []).map { |v| { name: v[:name].to_s.strip, count: v[:count].to_i } }.select { |v| v[:name].present? }
     gachapon_only = ActiveModel::Type::Boolean.new.cast(params[:gachaponOnly]) ? true : false
     consolation_prize = !gachapon_only && ActiveModel::Type::Boolean.new.cast(params[:consolationPrize]) ? true : false
+    hq = ActiveModel::Type::Boolean.new.cast(params[:hq]) ? true : false
 
     pricing = ShopPricingService.compute_item_pricing(price.to_f / ScrapsService::SCRAPS_PER_DOLLAR, base_prob)
     pricing[:base_upgrade_cost] = params[:baseUpgradeCost].to_i if params[:baseUpgradeCost].to_i > 0
@@ -1078,8 +1086,8 @@ class AdminController < ApplicationController
 
     conn = ActiveRecord::Base.connection
     conn.execute(<<~SQL)
-      INSERT INTO shop_items (name, image, description, price, category, count, base_probability, base_upgrade_cost, boost_amount, roll_cost_override, per_roll_multiplier, fulfillment_cost, internal_shop_link, size_variants, gachapon_only, consolation_prize, created_at, updated_at)
-      VALUES (#{conn.quote(name)}, #{conn.quote(image)}, #{conn.quote(description)}, #{price}, #{conn.quote(category)}, #{count}, #{pricing[:base_probability]}, #{pricing[:base_upgrade_cost]}, #{pricing[:boost_amount]}, #{conn.quote(roll_cost_override)}, #{per_roll_mult}, #{conn.quote(fulfillment_cost)}, #{conn.quote(internal_shop_link)}, #{conn.quote(size_variants.to_json)}, #{gachapon_only}, #{consolation_prize}, NOW(), NOW())
+      INSERT INTO shop_items (name, image, description, price, category, count, base_probability, base_upgrade_cost, boost_amount, roll_cost_override, per_roll_multiplier, fulfillment_cost, internal_shop_link, size_variants, gachapon_only, consolation_prize, hq, created_at, updated_at)
+      VALUES (#{conn.quote(name)}, #{conn.quote(image)}, #{conn.quote(description)}, #{price}, #{conn.quote(category)}, #{count}, #{pricing[:base_probability]}, #{pricing[:base_upgrade_cost]}, #{pricing[:boost_amount]}, #{conn.quote(roll_cost_override)}, #{per_roll_mult}, #{conn.quote(fulfillment_cost)}, #{conn.quote(internal_shop_link)}, #{conn.quote(size_variants.to_json)}, #{gachapon_only}, #{consolation_prize}, #{hq}, NOW(), NOW())
     SQL
     render_json({ success: true }, status: :created)
   end
@@ -1106,6 +1114,7 @@ class AdminController < ApplicationController
     set_parts << "gachapon_only = #{ActiveModel::Type::Boolean.new.cast(params[:gachaponOnly]) ? true : false}" if params.key?(:gachaponOnly)
     set_parts << "consolation_prize = #{ActiveModel::Type::Boolean.new.cast(params[:consolationPrize]) ? true : false}" if params.key?(:consolationPrize)
     set_parts << "hidden = #{ActiveModel::Type::Boolean.new.cast(params[:hidden]) ? true : false}" if params.key?(:hidden)
+    set_parts << "hq = #{ActiveModel::Type::Boolean.new.cast(params[:hq]) ? true : false}" if params.key?(:hq)
 
     updated = conn.select_one("UPDATE shop_items SET #{set_parts.join(', ')} WHERE id = #{params[:id].to_i} RETURNING id")
     return render_json({ error: "Not found" }, status: :not_found) unless updated
@@ -1358,6 +1367,7 @@ class AdminController < ApplicationController
     previous = project["scraps_awarded"].to_i
     conn.execute("UPDATE projects SET status = 'in_progress', scraps_awarded = 0, scraps_paid_amount = 0, scraps_paid_at = NULL, updated_at = NOW() WHERE id = #{project_id}")
     PayoutRollService.cancel_for_project(conn, project_id: project_id)
+    AirtableRemoveJob.enqueue_for_project(conn, project_id)
     conn.execute("INSERT INTO reviews (project_id, reviewer_id, action, feedback_for_author, internal_justification, created_at) VALUES (#{project_id}, #{current_user.id}, 'denied', #{conn.quote(reason)}, 'Unshipped: removed #{previous} scraps', NOW())")
     render_json({ success: true, previous_scraps: previous })
   end
@@ -1561,6 +1571,7 @@ class AdminController < ApplicationController
 
     conn = ActiveRecord::Base.connection
     project_ids = conn.select_all("SELECT id FROM projects WHERE user_id = #{target_id}").map { |r| r["id"].to_i }
+    airtable_ids = conn.select_values("SELECT airtable_id FROM projects WHERE user_id = #{target_id} AND airtable_id IS NOT NULL AND airtable_id <> ''")
 
     conn.execute("DELETE FROM sessions WHERE user_id = #{target_id}")
     conn.execute("DELETE FROM user_activity WHERE user_id = #{target_id}")
@@ -1585,6 +1596,7 @@ class AdminController < ApplicationController
 
     deleted = conn.select_one("DELETE FROM users WHERE id = #{target_id} RETURNING id")
     return render_json({ error: "User not found" }, status: :not_found) unless deleted
+    airtable_ids.each { |aid| AirtableRemoveJob.perform_later(aid) rescue nil }
 
     render_json({ success: true })
   end

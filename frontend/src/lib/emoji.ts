@@ -9,15 +9,39 @@ export const EMOJI_NAME = "[a-z0-9_+'-]";
 
 const known = new Map<string, string | null>();
 const pending = new Map<string, Promise<void>>();
+const searches = new Map<string, Emoji[]>();
+const SEARCH_CACHE_LIMIT = 200;
 
 export async function searchEmojis(query: string): Promise<Emoji[]> {
+	const key = query.toLowerCase();
+	const cached = searches.get(key);
+	if (cached) return cached;
 	const res = await fetch(`${API_URL}/emojis?q=${encodeURIComponent(query)}`, {
 		credentials: 'include'
 	});
 	if (!res.ok) return [];
 	const emojis: Emoji[] = (await res.json()).emojis || [];
-	for (const e of emojis) known.set(e.name.toLowerCase(), e.imageUrl);
+	for (const e of emojis) {
+		known.set(e.name.toLowerCase(), e.imageUrl);
+		const img = new Image();
+		img.src = e.imageUrl;
+	}
+	if (searches.size >= SEARCH_CACHE_LIMIT) searches.delete(searches.keys().next().value!);
+	searches.set(key, emojis);
 	return emojis;
+}
+
+export function instantEmojis(query: string): Emoji[] | null {
+	const key = query.toLowerCase();
+	const exact = searches.get(key);
+	if (exact) return exact;
+	for (let i = key.length - 1; i >= 2; i--) {
+		const base = searches.get(key.slice(0, i));
+		if (!base) continue;
+		const hits = base.filter((e) => e.name.toLowerCase().includes(key));
+		return hits.length ? hits : null;
+	}
+	return null;
 }
 
 export async function lookupEmojis(names: string[]): Promise<Record<string, string>> {
@@ -79,7 +103,6 @@ export function installEmojiAutocomplete(): () => void {
 			if (i === active) row.className = 'active';
 			const img = document.createElement('img');
 			img.src = e.imageUrl;
-			img.loading = 'lazy';
 			img.alt = '';
 			const label = document.createElement('span');
 			label.textContent = `:${e.name}:`;
@@ -124,13 +147,22 @@ export function installEmojiAutocomplete(): () => void {
 		const query = match[2];
 		const start = before.length - query.length - 1;
 		const id = ++requestId;
+		const quick = instantEmojis(query);
+		if (quick) {
+			target = el;
+			tokenStart = start;
+			items = quick;
+			active = 0;
+			render();
+		}
 		try {
 			const found = await searchEmojis(query);
 			if (id !== requestId) return;
+			const highlighted = quick ? items[active]?.name : undefined;
 			target = el;
 			tokenStart = start;
 			items = found;
-			active = 0;
+			active = Math.max(0, highlighted ? found.findIndex((e) => e.name === highlighted) : 0);
 			render();
 		} catch {
 			hide();
