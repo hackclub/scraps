@@ -13,6 +13,7 @@
 		Trash2,
 		ArrowLeft,
 		ShieldAlert,
+		ListChecks,
 		Mail,
 		Undo2
 	} from '@lucide/svelte';
@@ -20,10 +21,13 @@
 	import { API_URL } from '$lib/config';
 	import { showToast } from '$lib/stores';
 	import { t } from '$lib/i18n';
+	import FulfillFewModal from '$lib/components/admin/FulfillFewModal.svelte';
+	import LetterButton from '$lib/components/admin/LetterButton.svelte';
 	import {
 		type ShippingAddress,
 		parseShippingAddress,
 		addressKey,
+		formatAddressLine,
 		orderVerb,
 		findAddressConflicts
 	} from '$lib/address';
@@ -50,6 +54,8 @@
 		itemId: number;
 		itemName: string;
 		itemImage: string;
+		hq: boolean;
+		currentAddress: ShippingAddress | null;
 		userId: number;
 		username: string;
 		slackId: string | null;
@@ -70,6 +76,7 @@
 		createdAt: string;
 		itemName: string;
 		itemImage: string;
+		hq: boolean;
 	}
 
 	function keyOf(raw: string | null): string {
@@ -121,6 +128,7 @@
 	let authorized = $state(false);
 	let bulkLoading = $state(false);
 	let fulfillingId = $state<number | null>(null);
+	let showFulfillFew = $state(false);
 
 	function isOpen(o: { isFulfilled: boolean; status: string }) {
 		return !o.isFulfilled && !['cancelled', 'deleted'].includes(o.status);
@@ -139,6 +147,25 @@
 			: []
 	);
 	let bulkCount = $derived(sameAddressOthers.length + (order && isOpen(order) ? 1 : 0));
+	let fulfillOptions = $derived(
+		order
+			? [
+					...(isOpen(order) ? [{ ...order, differentAddress: false }] : []),
+					...openOthers.map((o) => ({
+						...o,
+						differentAddress: keyOf(o.shippingAddress) !== keyOf(order!.shippingAddress)
+					}))
+				]
+			: []
+	);
+	let letterAddress = $derived(
+		order ? (order.currentAddress ?? parseShippingAddress(order.shippingAddress)) : null
+	);
+	let letterAddressDiffers = $derived(
+		!!order?.currentAddress &&
+			!!order.shippingAddress &&
+			addressKey(order.currentAddress) !== keyOf(order.shippingAddress)
+	);
 	let conflictingAddressOrders = $derived(
 		order
 			? findAddressConflicts(parseShippingAddress(order.shippingAddress), order.otherOrders)
@@ -192,10 +219,13 @@
 		}
 	}
 
-	async function fulfillAll() {
+	function fulfillAll() {
 		if (!order) return;
-		const batch = [...(isOpen(order) ? [order.id] : []), ...sameAddressOthers.map((o) => o.id)];
-		if (batch.length === 0) return;
+		fulfillBatch([...(isOpen(order) ? [order.id] : []), ...sameAddressOthers.map((o) => o.id)]);
+	}
+
+	async function fulfillBatch(batch: number[]) {
+		if (!order || batch.length === 0 || bulkLoading) return;
 		bulkLoading = true;
 		const tracking = trackingInput.trim() || null;
 		try {
@@ -219,6 +249,7 @@
 					if (tracking) other.trackingNumber = tracking;
 				}
 			}
+			showFulfillFew = false;
 			showToast(
 				`fulfilled ${batch.length} order${batch.length === 1 ? '' : 's'}${data.dmSent ? ', sent 1 DM' : ', DM not sent'}`,
 				data.dmSent ? 'success' : 'error'
@@ -762,6 +793,28 @@
 									{/if}
 								</button>
 							{/if}
+							{#if fulfillOptions.length > 1}
+								<button
+									onclick={() => (showFulfillFew = true)}
+									disabled={bulkLoading || actionLoading}
+									class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border-4 border-black px-4 py-2 font-bold transition-all duration-200 hover:border-dashed disabled:cursor-not-allowed disabled:opacity-50"
+								>
+									<ListChecks size={16} />
+									fulfill few
+								</button>
+							{/if}
+							<LetterButton
+								address={letterAddress}
+								name={order.username}
+								class="w-full border-4 px-3 py-2"
+							/>
+							{#if letterAddressDiffers && letterAddress}
+								<p class="text-xs text-yellow-700">
+									letter uses their current account address, not this order's: {formatAddressLine(
+										letterAddress
+									)}
+								</p>
+							{/if}
 							{#if canUndo}
 								<button
 									onclick={openUndo}
@@ -889,6 +942,17 @@
 		</div>
 	{/if}
 </div>
+
+{#if showFulfillFew && order}
+	<FulfillFewModal
+		options={fulfillOptions}
+		username={order.username}
+		loading={bulkLoading}
+		bind:tracking={trackingInput}
+		onconfirm={fulfillBatch}
+		onclose={() => (showFulfillFew = false)}
+	/>
+{/if}
 
 <!-- Delete Confirmation Modal -->
 {#if confirmDelete && order}

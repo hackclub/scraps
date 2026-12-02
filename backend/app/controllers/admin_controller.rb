@@ -120,7 +120,7 @@ class AdminController < ApplicationController
   def show_user
     target_id = params[:id].to_i
     conn = ActiveRecord::Base.connection
-    target = conn.select_one("SELECT id, username, avatar, slack_id, email, role, internal_notes, created_at, legal_first_name, legal_last_name, phone, address_line1, address_line2, address_city, address_state, address_postal_code, address_country FROM users WHERE id = #{target_id}")
+    target = conn.select_one("SELECT id, username, avatar, slack_id, email, role, internal_notes, created_at, first_name, legal_first_name, legal_last_name, phone, address_line1, address_line2, address_city, address_state, address_postal_code, address_country FROM users WHERE id = #{target_id}")
     return render_json({ error: "User not found" }, status: :not_found) unless target
 
     projects = conn.select_all("SELECT * FROM projects WHERE user_id = #{target_id} ORDER BY updated_at DESC").to_a
@@ -197,7 +197,7 @@ class AdminController < ApplicationController
         id: target["id"].to_i, username: target["username"], avatar: target["avatar"], slack_id: target["slack_id"],
         email: is_admin_user ? target["email"] : nil, scraps: balance[:balance], role: target["role"],
         internal_notes: target["internal_notes"], created_at: target["created_at"],
-        legal_first_name: is_admin_user ? target["legal_first_name"] : nil,
+        legal_first_name: is_admin_user ? (target["legal_first_name"].presence || target["first_name"]) : nil,
         legal_last_name: is_admin_user ? target["legal_last_name"] : nil,
         phone: is_admin_user ? target["phone"] : nil,
         address_line1: is_admin_user ? target["address_line1"] : nil,
@@ -649,7 +649,7 @@ class AdminController < ApplicationController
       SELECT so.id, so.quantity, so.price_per_item, so.total_price, so.status, so.order_type,
              so.notes, so.internal_notes, so.user_note, so.tracking_number, so.is_fulfilled, so.shipping_address, so.phone, so.created_at, so.size,
              so.fulfilled_at, so.fulfilled_by_id, fu.username AS fulfilled_by_username,
-             si.id AS item_id, si.name AS item_name, si.image AS item_image,
+             si.id AS item_id, si.name AS item_name, si.image AS item_image, si.hq AS item_hq,
              u.id AS user_id, u.username, u.avatar AS user_avatar, u.slack_id, u.email AS user_email
       FROM shop_orders so
       INNER JOIN shop_items si ON si.id = so.shop_item_id
@@ -670,7 +670,7 @@ class AdminController < ApplicationController
     other_orders = conn.select_all(<<~SQL).to_a
       SELECT so.id, so.quantity, so.total_price, so.status, so.order_type, so.size, so.is_fulfilled,
              so.tracking_number, so.shipping_address, so.created_at,
-             si.name AS item_name, si.image AS item_image
+             si.name AS item_name, si.image AS item_image, si.hq AS item_hq
       FROM shop_orders so
       INNER JOIN shop_items si ON si.id = so.shop_item_id
       WHERE so.user_id = #{r['user_id'].to_i} AND so.id <> #{r['id'].to_i}
@@ -680,13 +680,14 @@ class AdminController < ApplicationController
 
     render_json({
       other_orders: other_orders.map { |o|
-        { id: o["id"].to_i, quantity: o["quantity"].to_i, total_price: o["total_price"].to_i, status: o["status"], order_type: o["order_type"], size: o["size"], is_fulfilled: o["is_fulfilled"], tracking_number: o["tracking_number"], shipping_address: o["shipping_address"], created_at: o["created_at"], item_name: o["item_name"], item_image: o["item_image"] }
+        { id: o["id"].to_i, quantity: o["quantity"].to_i, total_price: o["total_price"].to_i, status: o["status"], order_type: o["order_type"], size: o["size"], is_fulfilled: o["is_fulfilled"], tracking_number: o["tracking_number"], shipping_address: o["shipping_address"], created_at: o["created_at"], item_name: o["item_name"], item_image: o["item_image"], hq: o["item_hq"] }
       },
       id: r["id"].to_i, quantity: r["quantity"].to_i, price_per_item: r["price_per_item"].to_i, total_price: r["total_price"].to_i,
       status: r["status"], order_type: r["order_type"], size: r["size"], notes: r["notes"], internal_notes: r["internal_notes"], user_note: r["user_note"],
       tracking_number: r["tracking_number"], is_fulfilled: r["is_fulfilled"], fulfilled_at: r["fulfilled_at"], fulfilled_by_id: r["fulfilled_by_id"]&.to_i, fulfilled_by_username: r["fulfilled_by_username"], shipping_address: r["shipping_address"], phone: r["phone"],
-      created_at: r["created_at"], item_id: r["item_id"].to_i, item_name: r["item_name"], item_image: r["item_image"],
-      user_id: r["user_id"].to_i, username: r["username"], user_avatar: r["user_avatar"], slack_id: r["slack_id"], email: r["user_email"], hackatime_banned: hackatime_banned
+      created_at: r["created_at"], item_id: r["item_id"].to_i, item_name: r["item_name"], item_image: r["item_image"], hq: r["item_hq"],
+      user_id: r["user_id"].to_i, username: r["username"], user_avatar: r["user_avatar"], slack_id: r["slack_id"], email: r["user_email"], hackatime_banned: hackatime_banned,
+      current_address: AccountAddressService.shipping_hash(AccountAddressService.user_row(conn, r["user_id"]))
     })
   end
 

@@ -1,4 +1,6 @@
 class AuthController < ApplicationController
+  CACHET_ATTEMPTS = 3
+
   HACKCLUB_AUTH_URL = "https://auth.hackclub.com"
 
   # Scopes granted to this client by HQ (confirmed 2026-09-01). Override via HCAUTH_SCOPE.
@@ -313,8 +315,8 @@ class AuthController < ApplicationController
     end
 
     # Final fallback: the name from Hack Club Auth (there is no avatar there).
-    username ||= [identity["first_name"], identity["last_name"]]
-                 .map { |s| s.to_s.strip.presence }.compact.join(" ").presence
+    auth_name = [identity["first_name"], identity["last_name"]]
+                .map { |s| s.to_s.strip.presence }.compact.join(" ").presence
     @airtable_first_name ||= identity["first_name"]
     @airtable_last_name ||= identity["last_name"]
 
@@ -333,7 +335,7 @@ class AuthController < ApplicationController
     if existing
       conn.execute(<<~SQL)
         UPDATE users SET
-          username = COALESCE(#{conn.quote(username)}, username),
+          username = COALESCE(#{conn.quote(username)}, NULLIF(NULLIF(username, 'Unknown'), ''), #{conn.quote(auth_name)}, username),
           email = COALESCE(#{conn.quote(identity['primary_email'])}, email),
           slack_id = #{conn.quote(identity['slack_id'])},
           first_name = COALESCE(#{conn.quote(identity['first_name'])}, first_name),
@@ -365,7 +367,7 @@ class AuthController < ApplicationController
         VALUES (
           #{conn.quote(identity['id'])},
           #{conn.quote(identity['slack_id'])},
-          #{conn.quote(username)},
+          #{conn.quote(username || auth_name)},
           #{conn.quote(identity['first_name'])},
           #{conn.quote(identity['primary_email'] || '')},
           #{conn.quote(avatar_url)},
@@ -428,10 +430,15 @@ class AuthController < ApplicationController
 
   # https://cachet.dunkirk.sh/swagger | { displayName, realName, pronouns, imageUrl, ... }
   def fetch_cachet_profile(slack_id)
-    resp = HTTParty.get("https://cachet.dunkirk.sh/users/#{slack_id}", timeout: 5)
-    return nil unless resp.success?
-    data = resp.parsed_response
-    data.is_a?(Hash) ? data : nil
+    CACHET_ATTEMPTS.times do |attempt|
+      sleep 1 if attempt.positive?
+      resp = HTTParty.get("https://cachet.dunkirk.sh/users/#{slack_id}", timeout: 5)
+      next if resp.code == 202
+      return nil unless resp.success?
+      data = resp.parsed_response
+      return data.is_a?(Hash) ? data : nil
+    end
+    nil
   rescue StandardError
     nil
   end

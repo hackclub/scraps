@@ -27,6 +27,7 @@
 	import { API_URL } from '$lib/config';
 	import { formatHours } from '$lib/utils';
 	import { t } from '$lib/i18n';
+	import LetterButton from '$lib/components/admin/LetterButton.svelte';
 	import TrustDot, { type TrustLevel } from '$lib/components/admin/TrustDot.svelte';
 
 	let { data } = $props();
@@ -794,13 +795,20 @@
 					<div class="rounded-2xl border-4 border-black p-4">
 						<div class="mb-2 flex items-center justify-between gap-2">
 							<h2 class="flex items-center gap-1.5 font-bold"><MapPin size={16} /> address</h2>
-							<button
-								onclick={fetchAddress}
-								disabled={fetchingAddress}
-								class="cursor-pointer rounded-full border-2 border-black px-3 py-0.5 text-xs font-bold transition-all hover:border-dashed disabled:cursor-wait disabled:opacity-50"
-							>
-								{fetchingAddress ? 'fetching...' : 'fetch address'}
-							</button>
+							<div class="flex flex-wrap justify-end gap-2">
+								<LetterButton
+									{address}
+									name={targetUser.username ?? String(targetUser.id)}
+									class="border-2 px-3 py-0.5 text-xs"
+								/>
+								<button
+									onclick={fetchAddress}
+									disabled={fetchingAddress}
+									class="cursor-pointer rounded-full border-2 border-black px-3 py-0.5 text-xs font-bold transition-all hover:border-dashed disabled:cursor-wait disabled:opacity-50"
+								>
+									{fetchingAddress ? 'fetching...' : 'fetch address'}
+								</button>
+							</div>
 						</div>
 						{#if address}
 							<div class="text-sm select-all">

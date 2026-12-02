@@ -1,5 +1,7 @@
 import type { ShippingAddress } from '$lib/address';
 
+export type LetterAddress = { [K in keyof ShippingAddress]: ShippingAddress[K] | null };
+
 export const RETURN_ADDRESS = [
 	'Chanmin K',
 	'212 Battery St Ste 3',
@@ -25,7 +27,7 @@ function loadFlag(): Promise<HTMLImageElement | null> {
 	return flagPromise;
 }
 
-export function recipientLines(a: ShippingAddress): string[] {
+export function recipientLines(a: LetterAddress): string[] {
 	const locality = [a.city, [a.state, a.postalCode].filter(Boolean).join(' ')]
 		.filter(Boolean)
 		.join(' ');
@@ -121,7 +123,7 @@ const SLOTS = [
 	{ x: 1.25, y: 6.75, w: 6, h: 4, rotate: false }
 ];
 
-export async function downloadLetterLabels(addresses: ShippingAddress[], filename: string) {
+export async function downloadLetterLabels(addresses: LetterAddress[], filename: string) {
 	if (addresses.length === 0) return;
 	const [{ jsPDF }, flag] = await Promise.all([import('jspdf'), loadFlag()]);
 	const pdf = new jsPDF({ unit: 'in', format: 'letter', orientation: 'portrait' });
