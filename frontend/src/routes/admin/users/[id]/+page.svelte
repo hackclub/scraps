@@ -25,6 +25,7 @@
 	} from '@lucide/svelte';
 	import { getUser } from '$lib/auth-client';
 	import { API_URL } from '$lib/config';
+	import CopyableFields from '$lib/components/admin/CopyableFields.svelte';
 	import { formatHours } from '$lib/utils';
 	import { t } from '$lib/i18n';
 	import LetterButton from '$lib/components/admin/LetterButton.svelte';
@@ -811,17 +812,24 @@
 							</div>
 						</div>
 						{#if address}
-							<div class="text-sm select-all">
-								<p class="font-bold">
-									{[address.firstName, address.lastName].filter(Boolean).join(' ') || 'no legal name'}
-								</p>
-								<p>{address.address1}</p>
-								{#if address.address2}<p>{address.address2}</p>{/if}
-								<p>
-									{[address.city, address.state, address.postalCode].filter(Boolean).join(', ')}
-								</p>
-								<p>{address.country}</p>
-								{#if address.phone}<p class="mt-1 text-gray-600">{address.phone}</p>{/if}
+							<div class="text-sm">
+								<p class="mb-2 text-xs text-gray-400">double-click a line to copy it</p>
+								<CopyableFields
+									fields={[
+										[
+											'name',
+											[address.firstName, address.lastName].filter(Boolean).join(' ') ||
+												'no legal name'
+										],
+										['address 1', address.address1],
+										['address 2', address.address2],
+										['city', address.city],
+										['state', address.state],
+										['zip', address.postalCode],
+										['country', address.country],
+										['phone', address.phone]
+									]}
+								/>
 							</div>
 						{:else if !addressError}
 							<p class="text-sm text-gray-500">no address saved</p>

@@ -19,6 +19,7 @@
 	} from '@lucide/svelte';
 	import { getUser, requireLogin } from '$lib/auth-client';
 	import { API_URL } from '$lib/config';
+	import CopyableFields from '$lib/components/admin/CopyableFields.svelte';
 	import { showToast } from '$lib/stores';
 	import { t } from '$lib/i18n';
 	import { safeUrl } from '$lib/safeUrl';
@@ -86,11 +87,6 @@
 
 	function formatName(addr: ShippingAddress): string {
 		return `${addr.firstName} ${addr.lastName}`.trim();
-	}
-
-	async function copyField(value: string) {
-		await navigator.clipboard.writeText(value);
-		showToast('Copied!', 'success');
 	}
 
 	interface User {
@@ -168,9 +164,7 @@
 			addressKey(order.currentAddress) !== keyOf(order.shippingAddress)
 	);
 	let conflictingAddressOrders = $derived(
-		order
-			? findAddressConflicts(parseShippingAddress(order.shippingAddress), order.otherOrders)
-			: []
+		order ? findAddressConflicts(parseShippingAddress(order.shippingAddress), openOthers) : []
 	);
 
 	onMount(async () => {
@@ -635,7 +629,7 @@
 														>#{c.id}</a
 													>
 													{c.itemName} · {orderVerb(c.orderType, $t.address)}
-													{formatDate(c.createdAt)}{c.isFulfilled ? ' (fulfilled)' : ''}: {c.address}
+													{formatDate(c.createdAt)}: {c.address}
 												</li>
 											{/each}
 										</ul>
@@ -647,60 +641,19 @@
 											>(double-click to copy)</span
 										>
 									</p>
-									<div class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-										<span class="font-bold text-gray-500">name</span>
-										<span
-											class="cursor-copy hover:underline"
-											ondblclick={() => copyField(formatName(addr))}>{formatName(addr)}</span
-										>
-										<span class="font-bold text-gray-500">address 1</span>
-										<span
-											class="cursor-copy hover:underline"
-											ondblclick={() => copyField(addr.address1)}>{addr.address1}</span
-										>
-										{#if addr.address2}
-											<span class="font-bold text-gray-500">address 2</span>
-											<span
-												class="cursor-copy hover:underline"
-												ondblclick={() => copyField(addr.address2!)}>{addr.address2}</span
-											>
-										{/if}
-										<span class="font-bold text-gray-500">city</span>
-										<span
-											class="cursor-copy hover:underline"
-											ondblclick={() => copyField(addr.city)}>{addr.city}</span
-										>
-										<span class="font-bold text-gray-500">state</span>
-										<span
-											class="cursor-copy hover:underline"
-											ondblclick={() => copyField(addr.state)}>{addr.state}</span
-										>
-										<span class="font-bold text-gray-500">zip</span>
-										<span
-											class="cursor-copy hover:underline"
-											ondblclick={() => copyField(addr.postalCode)}>{addr.postalCode}</span
-										>
-										<span class="font-bold text-gray-500">country</span>
-										<span
-											class="cursor-copy hover:underline"
-											ondblclick={() => copyField(addr.country)}>{addr.country}</span
-										>
-										{#if order.phone || addr.phone}
-											<span class="font-bold text-gray-500">phone</span>
-											<span
-												class="cursor-copy hover:underline"
-												ondblclick={() => copyField((order?.phone || addr.phone)!)}
-												>{order.phone || addr.phone}</span
-											>
-										{/if}
-										{#if order.email}
-											<span class="font-bold text-gray-500">email</span>
-											<span
-												class="cursor-copy hover:underline"
-												ondblclick={() => copyField(order?.email!)}>{order.email}</span
-											>
-										{/if}
-									</div>
+									<CopyableFields
+										fields={[
+											['name', formatName(addr)],
+											['address 1', addr.address1],
+											['address 2', addr.address2],
+											['city', addr.city],
+											['state', addr.state],
+											['zip', addr.postalCode],
+											['country', addr.country],
+											['phone', order.phone || addr.phone],
+											['email', order.email]
+										]}
+									/>
 								</div>
 							{:else if order.orderType === 'win'}
 								<div class="rounded-xl border-2 border-yellow-300 bg-yellow-100 p-4">
@@ -709,22 +662,12 @@
 							{/if}
 							{#if (order.phone || order.email) && !parseShippingAddress(order.shippingAddress)}
 								<div class="mt-2 rounded-xl border-2 border-gray-300 bg-white p-4">
-									<div class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-										{#if order.phone}
-											<span class="font-bold text-gray-500">phone</span>
-											<span
-												class="cursor-copy hover:underline"
-												ondblclick={() => copyField(order?.phone!)}>{order.phone}</span
-											>
-										{/if}
-										{#if order.email}
-											<span class="font-bold text-gray-500">email</span>
-											<span
-												class="cursor-copy hover:underline"
-												ondblclick={() => copyField(order?.email!)}>{order.email}</span
-											>
-										{/if}
-									</div>
+									<CopyableFields
+										fields={[
+											['phone', order.phone],
+											['email', order.email]
+										]}
+									/>
 								</div>
 							{/if}
 
