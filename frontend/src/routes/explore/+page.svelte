@@ -14,7 +14,7 @@
 		description: string;
 		image: string | null;
 		hours: number;
-		status: string;
+		status: string | null;
 		views: number;
 		username: string | null;
 	}
@@ -191,17 +191,19 @@
 					<div class="flex flex-1 flex-col p-4">
 						<div class="mb-2 flex items-start justify-between gap-2">
 							<h3 class="truncate text-lg font-bold">{project.name}</h3>
-							<span
-								class="shrink-0 rounded-full px-2 py-0.5 text-xs {project.status === 'shipped'
-									? 'bg-green-100'
-									: project.status === 'waiting_for_review'
-										? 'bg-blue-100'
-										: 'bg-gray-100'}"
-							>
-								{project.status === 'waiting_for_review'
-									? 'under review'
-									: project.status.replace(/_/g, ' ')}
-							</span>
+							{#if project.status}
+								<span
+									class="shrink-0 rounded-full px-2 py-0.5 text-xs {project.status === 'shipped'
+										? 'bg-green-100'
+										: project.status === 'waiting_for_review'
+											? 'bg-blue-100'
+											: 'bg-gray-100'}"
+								>
+									{project.status === 'waiting_for_review'
+										? 'under review'
+										: project.status.replace(/_/g, ' ')}
+								</span>
+							{/if}
 						</div>
 						<p class="line-clamp-2 flex-1 text-sm text-gray-600">{project.description}</p>
 						<div class="mt-3 flex items-center justify-between text-sm">

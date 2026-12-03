@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { ChevronLeft, ChevronRight, ArrowUpDown, ArrowLeft } from '@lucide/svelte';
+	import { ChevronLeft, ChevronRight, ArrowUpDown, ArrowLeft, MessageSquare } from '@lucide/svelte';
 	import ProjectPlaceholder from '$lib/components/ProjectPlaceholder.svelte';
 	import { getUser, requireLogin } from '$lib/auth-client';
 	import { API_URL } from '$lib/config';
@@ -71,7 +71,7 @@
 			requireLogin();
 			return;
 		}
-		if ((user.role !== 'admin' && user.role !== 'reviewer' && user.role !== 'creator')) {
+		if (user.role !== 'admin' && user.role !== 'reviewer' && user.role !== 'creator') {
 			goto('/dashboard');
 			return;
 		}
@@ -106,15 +106,26 @@
 			<h1 class="mb-2 text-4xl font-bold md:text-5xl">{$t.admin.reviewQueue}</h1>
 			<p class="text-lg text-gray-600">{$t.admin.projectsWaitingForReview}</p>
 		</div>
-		<button
-			onclick={toggleSort}
-			class="flex cursor-pointer items-center gap-2 rounded-full border-2 border-black px-4 py-2 text-sm font-bold transition-all hover:border-dashed"
-		>
-			<ArrowUpDown size={16} />
-			{$t.admin.sort}: {sortOrder === 'oldest'
-				? $t.admin.sortOldestFirst
-				: $t.admin.sortNewestFirst}
-		</button>
+		<div class="flex flex-wrap items-center gap-2">
+			{#if user?.role === 'admin' || user?.role === 'creator'}
+				<a
+					href="/admin/macros"
+					class="flex cursor-pointer items-center gap-2 rounded-full border-2 border-black px-4 py-2 text-sm font-bold transition-all hover:border-dashed"
+				>
+					<MessageSquare size={16} />
+					review macros
+				</a>
+			{/if}
+			<button
+				onclick={toggleSort}
+				class="flex cursor-pointer items-center gap-2 rounded-full border-2 border-black px-4 py-2 text-sm font-bold transition-all hover:border-dashed"
+			>
+				<ArrowUpDown size={16} />
+				{$t.admin.sort}: {sortOrder === 'oldest'
+					? $t.admin.sortOldestFirst
+					: $t.admin.sortNewestFirst}
+			</button>
+		</div>
 	</div>
 
 	{#if loading}

@@ -134,7 +134,6 @@ Rails.application.routes.draw do
     get    "stats",                           to: "admin#stats"
     get    "config",                          to: "admin#pricing_config"
     get    "budget",                          to: "admin#budget"
-    get    "unified-duplicates",              to: "admin#unified_duplicates"
     get    "raffle-tickets",                  to: "admin#raffle_tickets"
     get    "item-suggestions",                to: "admin#item_suggestions"
     delete "item-suggestions/:id",            to: "admin#delete_item_suggestion"

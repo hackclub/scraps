@@ -17,7 +17,6 @@
 		CircleHelp,
 		FolderKanban,
 		ShoppingBag,
-		Newspaper,
 		PackageCheck,
 		BarChart3,
 		Menu,
@@ -74,14 +73,19 @@
 	);
 	let isAdminOnly = $derived(user?.role === 'admin' || user?.role === 'creator');
 	let showExplore = $derived(user?.exploreEnabled === true || isAdminOnly);
+	let exploreHidden = $derived(isAdminOnly && user?.exploreEnabled !== true);
+	let onHiddenPage = $derived(
+		isAdminOnly &&
+			((currentPath === '/explore' && exploreHidden) ||
+				currentPath === '/leaderboard' ||
+				currentPath.startsWith('/demo/'))
+	);
 	let isInAdminSection = $derived(currentPath.startsWith('/admin'));
 	let dashboardMoreActive = $derived(
 		currentPath === '/shop' || currentPath === '/refinery' || currentPath === '/faq'
 	);
 	let adminMoreActive = $derived(
-		currentPath.startsWith('/admin/shop') ||
-			currentPath.startsWith('/admin/news') ||
-			currentPath.startsWith('/admin/orders')
+		currentPath.startsWith('/admin/shop') || currentPath.startsWith('/admin/orders')
 	);
 
 	let observer: IntersectionObserver | null = null;
@@ -256,7 +260,7 @@
 				<a
 					href="/admin"
 					class="flex cursor-pointer items-center gap-2 rounded-full border-4 px-6 py-2 transition-all duration-300 {currentPath ===
-						'/admin' || currentPath.startsWith('/admin/macros')
+						'/admin' || currentPath.startsWith('/admin/news')
 						? 'border-black bg-black text-white'
 						: 'border-black hover:border-dashed'}"
 				>
@@ -268,7 +272,7 @@
 					href="/admin/reviews"
 					class="flex cursor-pointer items-center gap-2 rounded-full border-4 px-6 py-2 transition-all duration-300 {currentPath.startsWith(
 						'/admin/reviews'
-					)
+					) || currentPath.startsWith('/admin/macros')
 						? 'border-black bg-black text-white'
 						: 'border-black hover:border-dashed'}"
 				>
@@ -311,17 +315,6 @@
 					>
 						<ShoppingBag size={18} />
 						<span class="text-lg font-bold">{$t.nav.shop}</span>
-					</a>
-					<a
-						href="/admin/news"
-						class="hidden cursor-pointer items-center gap-2 rounded-full border-4 px-6 py-2 transition-all duration-300 xl:flex {currentPath.startsWith(
-							'/admin/news'
-						)
-							? 'border-black bg-black text-white'
-							: 'border-black hover:border-dashed'}"
-					>
-						<Newspaper size={18} />
-						<span class="text-lg font-bold">{$t.nav.news}</span>
 					</a>
 					<a
 						href="/admin/orders"
@@ -380,18 +373,6 @@
 									<span class="font-bold">{$t.nav.shop}</span>
 								</a>
 								<a
-									href="/admin/news"
-									onclick={closeMoreMenu}
-									class="flex w-full cursor-pointer items-center gap-2 border-b-2 border-black px-4 py-3 transition-colors hover:bg-gray-100 {currentPath.startsWith(
-										'/admin/news'
-									)
-										? 'bg-gray-100'
-										: ''}"
-								>
-									<Newspaper size={18} />
-									<span class="font-bold">{$t.nav.news}</span>
-								</a>
-								<a
 									href="/admin/orders"
 									onclick={closeMoreMenu}
 									class="flex w-full cursor-pointer items-center justify-between gap-2 px-4 py-3 transition-colors hover:bg-gray-100 {currentPath.startsWith(
@@ -435,10 +416,12 @@
 			{#if showExplore}
 				<a
 					href="/explore"
-					class="flex cursor-pointer items-center gap-2 rounded-full border-4 px-6 py-2 transition-all duration-300 {currentPath ===
-					'/explore'
-						? 'border-black bg-black text-white'
-						: 'border-black hover:border-dashed'}"
+					class="flex cursor-pointer items-center gap-2 rounded-full border-4 px-6 py-2 transition-all duration-300 {exploreHidden
+						? 'border-yellow-400'
+						: 'border-black'} {currentPath === '/explore'
+						? 'bg-black text-white'
+						: 'hover:border-dashed'}"
+					title={exploreHidden ? 'only admins can see this' : undefined}
 				>
 					<Compass size={18} />
 					<span class="text-lg font-bold">{$t.nav.explore}</span>
@@ -740,7 +723,7 @@
 						href="/admin"
 						onclick={handleMobileNavClick}
 						class="flex cursor-pointer items-center gap-3 rounded-full border-4 px-4 py-3 transition-all duration-300 {currentPath ===
-							'/admin' || currentPath.startsWith('/admin/macros')
+							'/admin' || currentPath.startsWith('/admin/news')
 							? 'border-black bg-black text-white'
 							: 'border-black hover:border-dashed'}"
 					>
@@ -753,7 +736,7 @@
 						onclick={handleMobileNavClick}
 						class="flex cursor-pointer items-center gap-3 rounded-full border-4 px-4 py-3 transition-all duration-300 {currentPath.startsWith(
 							'/admin/reviews'
-						)
+						) || currentPath.startsWith('/admin/macros')
 							? 'border-black bg-black text-white'
 							: 'border-black hover:border-dashed'}"
 					>
@@ -801,18 +784,6 @@
 							<span class="text-lg font-bold">{$t.nav.shop}</span>
 						</a>
 						<a
-							href="/admin/news"
-							onclick={handleMobileNavClick}
-							class="flex cursor-pointer items-center gap-3 rounded-full border-4 px-4 py-3 transition-all duration-300 {currentPath.startsWith(
-								'/admin/news'
-							)
-								? 'border-black bg-black text-white'
-								: 'border-black hover:border-dashed'}"
-						>
-							<Newspaper size={20} />
-							<span class="text-lg font-bold">{$t.nav.news}</span>
-						</a>
-						<a
 							href="/admin/orders"
 							onclick={handleMobileNavClick}
 							class="flex cursor-pointer items-center justify-between gap-3 rounded-full border-4 px-4 py-3 transition-all duration-300 {currentPath.startsWith(
@@ -855,10 +826,12 @@
 					<a
 						href="/explore"
 						onclick={handleMobileNavClick}
-						class="flex cursor-pointer items-center gap-3 rounded-full border-4 px-4 py-3 transition-all duration-300 {currentPath ===
-						'/explore'
-							? 'border-black bg-black text-white'
-							: 'border-black hover:border-dashed'}"
+						class="flex cursor-pointer items-center gap-3 rounded-full border-4 px-4 py-3 transition-all duration-300 {exploreHidden
+							? 'border-yellow-400'
+							: 'border-black'} {currentPath === '/explore'
+							? 'bg-black text-white'
+							: 'hover:border-dashed'}"
+						title={exploreHidden ? 'only admins can see this' : undefined}
 					>
 						<Compass size={20} />
 						<span class="text-lg font-bold">{$t.nav.explore}</span>
@@ -997,6 +970,13 @@
 		</div>
 	{/if}
 </div>
+
+{#if onHiddenPage}
+	<div
+		aria-hidden="true"
+		class="pointer-events-none fixed inset-0 z-[60] border-8 border-yellow-400"
+	></div>
+{/if}
 
 {#if isReviewer}
 	<a

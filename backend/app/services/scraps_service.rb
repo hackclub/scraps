@@ -84,6 +84,57 @@ module ScrapsService
     }
   end
 
+  def self.economy(conn = ActiveRecord::Base.connection)
+    row = conn.select_one(<<~SQL)
+      WITH counted AS (
+        SELECT id FROM users
+        WHERE COALESCE(role, '') NOT IN ('admin', 'creator', 'banned')
+          AND hackatime_banned IS NOT TRUE
+      ),
+      refundable AS (
+        SELECT ro.user_id, ro.cost
+        FROM refinery_orders ro
+        WHERE NOT EXISTS (
+          SELECT 1 FROM shop_orders so
+          WHERE so.user_id = ro.user_id
+            AND so.shop_item_id = ro.shop_item_id
+            AND so.order_type IN ('purchase', 'luck_win')
+            AND so.created_at >= ro.created_at
+        )
+      ),
+      charged AS (
+        SELECT user_id, total_price AS amount FROM shop_orders WHERE status NOT IN ('cancelled', 'deleted')
+        UNION ALL
+        SELECT user_id, cost FROM refinery_spending_history
+      ),
+      earned AS (
+        SELECT user_id, CASE WHEN scraps_paid_amount > 0 THEN scraps_paid_amount ELSE scraps_awarded END AS amount
+        FROM projects
+        WHERE (scraps_paid_at IS NOT NULL OR scraps_paid_amount > 0) AND scraps_awarded > 0
+        UNION ALL
+        SELECT user_id, amount FROM user_bonuses
+      )
+      SELECT
+        (SELECT COALESCE(SUM(amount), 0) FROM charged) AS charged_all,
+        (SELECT COALESCE(SUM(cost), 0) FROM refundable) AS refundable_all,
+        (SELECT COALESCE(SUM(amount), 0) FROM earned WHERE user_id IN (SELECT id FROM counted)) AS earned_counted,
+        (SELECT COALESCE(SUM(amount), 0) FROM charged WHERE user_id IN (SELECT id FROM counted)) AS charged_counted,
+        (SELECT COALESCE(SUM(cost), 0) FROM refundable WHERE user_id IN (SELECT id FROM counted)) AS refundable_counted
+    SQL
+
+    held = (row["earned_counted"].to_f - row["charged_counted"].to_f).round
+    in_refinery = row["refundable_counted"].to_f.round
+    refundable_all = row["refundable_all"].to_f.round
+
+    {
+      spent: row["charged_all"].to_f.round - refundable_all,
+      held: held,
+      in_refinery: in_refinery,
+      total: held + in_refinery,
+      refundable_all: refundable_all
+    }
+  end
+
   def self.can_afford?(user_id, cost, conn = ActiveRecord::Base.connection)
     return false if cost < 0 || !cost.finite?
     balance = get_user_scraps_balance(user_id, conn)[:balance]

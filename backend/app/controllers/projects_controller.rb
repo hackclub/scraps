@@ -54,6 +54,8 @@ class ProjectsController < ApplicationController
       )["cnt"].to_i
     end
 
+    is_staff = %w[admin reviewer creator].include?(current_user.role)
+
     data = rows.map do |p|
       desc = p["description"].to_s
       desc_truncated = desc.length > 150 ? "#{desc[0, 150]}..." : desc
@@ -64,7 +66,7 @@ class ProjectsController < ApplicationController
         description: desc_truncated,
         image: p["image"],
         hours: (p["hours_override"] || p["hours"]).to_f,
-        status: display_status,
+        status: is_staff ? display_status : nil,
         views: p["views"].to_i,
         username: p["username"]
       }

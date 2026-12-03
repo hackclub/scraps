@@ -23,6 +23,7 @@
 	import { t } from '$lib/i18n';
 	import { parseShippingAddress, type ShippingAddress } from '$lib/address';
 	import { downloadLetterLabels } from '$lib/letterLabels';
+	import ItemSuggestionsButton from './ItemSuggestionsButton.svelte';
 	import QuantityBadge from './QuantityBadge.svelte';
 	import ResyncAddressesButton from './ResyncAddressesButton.svelte';
 
@@ -514,6 +515,9 @@
 		</div>
 		{#if !selecting}
 			<div class="flex flex-wrap justify-end gap-2">
+				{#if !hq}
+					<ItemSuggestionsButton />
+				{/if}
 				<ResyncAddressesButton people={peopleWithOpenOrders} ondone={fetchOrders} />
 				{#if hq}
 					<button

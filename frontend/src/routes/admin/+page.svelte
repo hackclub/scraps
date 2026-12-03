@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { safeUrl } from '$lib/safeUrl';
 	import { onMount } from 'svelte';
 	import {
 		Users,
 		FolderKanban,
+		Newspaper,
+		ClipboardList,
 		Clock,
 		Hourglass,
 		ShieldAlert,
@@ -11,36 +12,35 @@
 		XCircle,
 		ShoppingCart,
 		DollarSign,
-		SearchCheck,
-		MessageSquare,
+		Flame,
+		Spool,
 		Link,
 		Compass
 	} from '@lucide/svelte';
 	import { getUser, requireLogin } from '$lib/auth-client';
 	import { API_URL, serverConfig } from '$lib/config';
 	import { t } from '$lib/i18n';
-	import { formatHours } from '$lib/utils';
 	import CaughtSnooping from '$lib/components/CaughtSnooping.svelte';
 
 	const SCRAPS_PER_HOUR = serverConfig.scrapsPerHour ?? 64;
 	const DOLLARS_PER_HOUR = serverConfig.dollarsPerHour ?? 5;
 	const SCRAPS_PER_DOLLAR = SCRAPS_PER_HOUR / DOLLARS_PER_HOUR;
 
-	interface ShopStats {
-		totalScrapsSpent: number;
-		shopPurchases: number;
-		shopConsolations: number;
-		shopLuckWins: number;
-		refineryUpgrades: number;
+	interface Economy {
+		spent: number;
+		held: number;
+		inRefinery: number;
+		total: number;
 	}
 
 	interface Stats {
 		totalUsers: number;
 		totalProjects: number;
+		projectsInReview: number;
 		totalHours: number;
 		pendingHours: number;
 		inProgressHours: number;
-		shopStats?: ShopStats;
+		economy?: Economy;
 	}
 
 	let stats = $state<Stats | null>(null);
@@ -48,22 +48,6 @@
 	let error = $state<string | null>(null);
 	let isAdmin = $state(false);
 	let blocked = $state(false);
-
-	// Unified duplicates state
-	interface DuplicateRecord {
-		id: string;
-		ysws: string;
-		playableUrl: string;
-		codeUrl: string;
-		hours: number | null;
-	}
-	interface UnifiedDuplicatesResult {
-		totalChecked: number;
-		nonScrapsMatches: (DuplicateRecord & { matchType: string })[];
-	}
-	let dupChecking = $state(false);
-	let dupResult = $state<UnifiedDuplicatesResult | null>(null);
-	let dupError = $state<string | null>(null);
 
 	let exploreEnabled = $state(false);
 	let exploreSaving = $state(false);
@@ -103,27 +87,6 @@
 		}
 	}
 
-	async function checkUnifiedDuplicates() {
-		dupChecking = true;
-		dupResult = null;
-		dupError = null;
-		try {
-			const res = await fetch(`${API_URL}/admin/unified-duplicates`, {
-				credentials: 'include'
-			});
-			const data = await res.json();
-			if (data.error) {
-				dupError = data.error;
-			} else {
-				dupResult = data;
-			}
-		} catch {
-			dupError = 'Failed to check unified airtable';
-		} finally {
-			dupChecking = false;
-		}
-	}
-
 	let raffle = $state<{
 		total: number;
 		users: { id: number; username: string | null; avatar: string | null; tickets: number }[];
@@ -140,39 +103,18 @@
 	let raffleView = $state<'owned' | '1' | '2' | '3' | '4'>('1');
 	let raffleWeek = $derived(raffle && raffleView !== 'owned' ? raffle.weeks[raffleView] : null);
 
-	type Suggestion = {
-		id: number;
-		name: string;
-		image: string | null;
-		description: string | null;
-		vendorUrl: string;
-		createdAt: string;
-		userId: number;
-		username: string | null;
-	};
-	let suggestions = $state<Suggestion[] | null>(null);
-
-	async function loadSuggestions() {
-		try {
-			const res = await fetch(`${API_URL}/admin/item-suggestions`, { credentials: 'include' });
-			if (res.ok) suggestions = await res.json();
-		} catch {
-			suggestions = null;
-		}
-	}
-
-	async function dismissSuggestion(id: number) {
-		const res = await fetch(`${API_URL}/admin/item-suggestions/${id}`, {
-			method: 'DELETE',
-			credentials: 'include'
-		});
-		if (res.ok && suggestions) suggestions = suggestions.filter((x) => x.id !== id);
+	function currentRaffleWeek() {
+		const weeks = ['1', '2', '3', '4'] as const;
+		return weeks.find((w) => new Date(raffle?.weeks[w]?.drawAt ?? 0).getTime() > Date.now()) ?? '4';
 	}
 
 	async function loadRaffleTickets() {
 		try {
 			const res = await fetch(`${API_URL}/admin/raffle-tickets`, { credentials: 'include' });
-			if (res.ok) raffle = await res.json();
+			if (res.ok) {
+				raffle = await res.json();
+				raffleView = currentRaffleWeek();
+			}
 		} catch {
 			raffle = null;
 		}
@@ -192,7 +134,6 @@
 		if (isAdmin) {
 			loadSiteSettings();
 			loadRaffleTickets();
-			loadSuggestions();
 		}
 
 		try {
@@ -250,6 +191,22 @@
 							<p class="text-4xl font-bold">{stats.totalProjects.toLocaleString()}</p>
 						</div>
 					</div>
+
+					<div
+						class="flex flex-1 items-center gap-4 rounded-2xl border-4 border-blue-500 bg-blue-50 p-6"
+					>
+						<div
+							class="flex h-16 w-16 items-center justify-center rounded-full bg-blue-500 text-white"
+						>
+							<ClipboardList size={32} />
+						</div>
+						<div>
+							<p class="text-sm font-bold text-gray-500">projects in review</p>
+							<p class="text-4xl font-bold text-blue-600">
+								{(stats.projectsInReview ?? 0).toLocaleString()}
+							</p>
+						</div>
+					</div>
 				</div>
 
 				<div class="flex flex-col gap-6">
@@ -295,14 +252,14 @@
 				</div>
 			</div>
 
-			{#if stats.shopStats}
-				<h2 class="mt-10 mb-6 text-2xl font-bold">shop spending</h2>
+			{#if stats.economy}
+				<h2 class="mt-10 mb-6 text-2xl font-bold">scraps economy</h2>
 				<div class="grid grid-cols-1 gap-6 md:grid-cols-2">
 					<div
 						class="flex items-center gap-4 rounded-2xl border-4 border-green-500 bg-green-50 p-6"
 					>
 						<div
-							class="flex h-16 w-16 items-center justify-center rounded-full bg-green-600 text-white"
+							class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-green-600 text-white"
 						>
 							<DollarSign size={32} />
 						</div>
@@ -310,7 +267,7 @@
 							<p class="text-sm font-bold text-gray-500">shop cost per hour</p>
 							<p class="text-4xl font-bold text-green-700">
 								${(stats.totalHours > 0
-									? stats.shopStats.totalScrapsSpent / stats.totalHours / SCRAPS_PER_DOLLAR
+									? stats.economy.spent / stats.totalHours / SCRAPS_PER_DOLLAR
 									: 0
 								).toFixed(2)}
 							</p>
@@ -322,64 +279,59 @@
 						class="flex items-center gap-4 rounded-2xl border-4 border-green-500 bg-green-50 p-6"
 					>
 						<div
-							class="flex h-16 w-16 items-center justify-center rounded-full bg-green-600 text-white"
+							class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-green-600 text-white"
 						>
 							<ShoppingCart size={32} />
 						</div>
 						<div>
-							<p class="text-sm font-bold text-gray-500">total scraps spent</p>
+							<p class="text-sm font-bold text-gray-500">scraps spent</p>
 							<p class="text-4xl font-bold text-green-700">
-								{stats.shopStats.totalScrapsSpent.toLocaleString()}
+								{stats.economy.spent.toLocaleString()}
 							</p>
-							<p class="text-xs text-gray-400">shop + refinery</p>
+							<p class="text-xs text-gray-400">
+								shop + refinery, minus cancelled orders and refundable upgrades
+							</p>
+						</div>
+					</div>
+
+					<div class="flex items-center gap-4 rounded-2xl border-4 border-black p-6 md:col-span-2">
+						<div
+							class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-black text-white"
+						>
+							<Spool size={32} />
+						</div>
+						<div>
+							<p class="text-sm font-bold text-gray-500">scraps in the economy</p>
+							<p class="text-4xl font-bold">{stats.economy.total.toLocaleString()}</p>
+							<p class="text-xs text-gray-400">
+								the two below added up, without admins and banned users
+							</p>
 						</div>
 					</div>
 
 					<div class="flex items-center gap-4 rounded-2xl border-4 border-black p-6">
 						<div
-							class="flex h-16 w-16 items-center justify-center rounded-full bg-black text-white"
+							class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-black text-white"
 						>
 							<Coins size={32} />
 						</div>
 						<div>
-							<p class="text-sm font-bold text-gray-500">shop purchases</p>
-							<p class="text-4xl font-bold">{stats.shopStats.shopPurchases.toLocaleString()}</p>
+							<p class="text-sm font-bold text-gray-500">held as scraps</p>
+							<p class="text-4xl font-bold">{stats.economy.held.toLocaleString()}</p>
+							<p class="text-xs text-gray-400">sitting in user balances</p>
 						</div>
 					</div>
 
 					<div class="flex items-center gap-4 rounded-2xl border-4 border-black p-6">
 						<div
-							class="flex h-16 w-16 items-center justify-center rounded-full bg-black text-white"
+							class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-black text-white"
 						>
-							<Coins size={32} />
+							<Flame size={32} />
 						</div>
 						<div>
-							<p class="text-sm font-bold text-gray-500">consolation scraps</p>
-							<p class="text-4xl font-bold">{stats.shopStats.shopConsolations.toLocaleString()}</p>
-						</div>
-					</div>
-
-					<div class="flex items-center gap-4 rounded-2xl border-4 border-black p-6">
-						<div
-							class="flex h-16 w-16 items-center justify-center rounded-full bg-black text-white"
-						>
-							<Coins size={32} />
-						</div>
-						<div>
-							<p class="text-sm font-bold text-gray-500">luck wins</p>
-							<p class="text-4xl font-bold">{stats.shopStats.shopLuckWins.toLocaleString()}</p>
-						</div>
-					</div>
-
-					<div class="flex items-center gap-4 rounded-2xl border-4 border-black p-6">
-						<div
-							class="flex h-16 w-16 items-center justify-center rounded-full bg-black text-white"
-						>
-							<Coins size={32} />
-						</div>
-						<div>
-							<p class="text-sm font-bold text-gray-500">refinery upgrades</p>
-							<p class="text-4xl font-bold">{stats.shopStats.refineryUpgrades.toLocaleString()}</p>
+							<p class="text-sm font-bold text-gray-500">in the refinery</p>
+							<p class="text-4xl font-bold">{stats.economy.inRefinery.toLocaleString()}</p>
+							<p class="text-xs text-gray-400">upgrades users can still undo to get scraps back</p>
 						</div>
 					</div>
 				</div>
@@ -390,64 +342,6 @@
 	{#if isAdmin}
 		<div class="mx-auto max-w-4xl px-6 pb-24 md:px-12">
 			<h2 class="mb-4 text-2xl font-bold">admin actions</h2>
-
-			<div class="mb-6 rounded-2xl border-4 border-black p-6">
-				<div class="mb-3 flex items-center justify-between">
-					<h3 class="text-lg font-bold">item suggestions</h3>
-					<span class="text-sm text-gray-500"
-						>{suggestions ? `${suggestions.length} total` : ''}</span
-					>
-				</div>
-				{#if !suggestions}
-					<p class="text-sm text-gray-500">loading...</p>
-				{:else if suggestions.length === 0}
-					<p class="text-sm text-gray-500">no suggestions yet</p>
-				{:else}
-					<div class="flex max-h-96 flex-col gap-3 overflow-y-auto">
-						{#each suggestions as sg (sg.id)}
-							<div class="flex gap-3 rounded-xl border-2 border-black p-3">
-								{#if sg.image}
-									<img
-										src={safeUrl(sg.image)}
-										alt=""
-										class="h-16 w-16 shrink-0 rounded-lg border-2 border-black object-cover"
-									/>
-								{/if}
-								<div class="min-w-0 flex-1">
-									<div class="flex items-start justify-between gap-2">
-										<p class="font-bold break-words">{sg.name}</p>
-										<button
-											onclick={() => dismissSuggestion(sg.id)}
-											class="shrink-0 cursor-pointer rounded-full border-2 border-black px-2 py-0.5 text-xs font-bold hover:bg-gray-100"
-											>dismiss</button
-										>
-									</div>
-									{#if sg.description}
-										<p class="text-sm break-words whitespace-pre-line text-gray-600">
-											{sg.description}
-										</p>
-									{/if}
-									<a
-										href={safeUrl(sg.vendorUrl)}
-										target="_blank"
-										rel="noopener noreferrer"
-										class="block truncate text-sm underline">{sg.vendorUrl}</a
-									>
-									<p class="mt-1 text-xs text-gray-400">
-										<a href="/admin/users/{sg.userId}" class="hover:underline"
-											>{sg.username ?? `user #${sg.userId}`}</a
-										>
-										· {new Date(sg.createdAt).toLocaleDateString('en-US', {
-											month: 'short',
-											day: 'numeric'
-										})}
-									</p>
-								</div>
-							</div>
-						{/each}
-					</div>
-				{/if}
-			</div>
 
 			<div class="mb-6 rounded-2xl border-4 border-black p-6">
 				<div class="mb-3 flex items-center justify-between">
@@ -570,6 +464,20 @@
 			</div>
 
 			<a
+				href="/admin/news"
+				class="mb-6 flex items-center justify-between rounded-2xl border-4 border-black p-6 transition-all hover:border-dashed"
+			>
+				<div>
+					<h3 class="flex items-center gap-2 text-lg font-bold">
+						<Newspaper size={20} />
+						news
+					</h3>
+					<p class="text-sm text-gray-500">write and edit the news users see</p>
+				</div>
+				<span class="text-xl font-bold">→</span>
+			</a>
+
+			<a
 				href="/admin/budget"
 				class="mb-6 flex items-center justify-between rounded-2xl border-4 border-black p-6 transition-all hover:border-dashed"
 			>
@@ -586,64 +494,32 @@
 			</a>
 
 			<a
-				href="/admin/macros"
-				class="mb-6 flex items-center justify-between rounded-2xl border-4 border-black p-6 transition-all hover:border-dashed"
-			>
-				<div>
-					<h3 class="flex items-center gap-2 text-lg font-bold">
-						<MessageSquare size={20} />
-						review macros
-					</h3>
-					<p class="text-sm text-gray-500">
-						short name + full text for common rejection reasons, one click on the review page
-					</p>
-				</div>
-				<span class="text-xl font-bold">→</span>
-			</a>
-
-			<!-- Allowed to Log In -->
-			<a
 				href="/admin/allowlist"
 				class="mb-6 flex items-center justify-between rounded-2xl border-4 border-black p-6 transition-all hover:border-dashed"
 			>
 				<div>
 					<h3 class="flex items-center gap-2 text-lg font-bold">
 						<ShieldAlert size={20} />
-						allowed to log in
+						whitelist
 					</h3>
-					<p class="text-sm text-gray-500">
-						restrict sign-in to specific emails / slack ids (leave empty to allow everyone)
-					</p>
+					<p class="text-sm text-gray-500">ignore this for now, not needed</p>
 				</div>
 				<span class="text-xl font-bold">→</span>
 			</a>
 
-			<!-- Referrals -->
-			<div class="mb-6 rounded-2xl border-4 border-black p-6">
-				<div class="flex items-center justify-between">
-					<div>
-						<h3 class="flex items-center gap-2 text-lg font-bold">
-							<Users size={20} />
-							referrals
-						</h3>
-						<p class="text-sm text-gray-500">who invited whom, and whether the invitee verified</p>
-					</div>
+			<a
+				href="/admin/referrals"
+				class="mb-6 flex items-center justify-between rounded-2xl border-4 border-black p-6 transition-all hover:border-dashed"
+			>
+				<div>
+					<h3 class="flex items-center gap-2 text-lg font-bold">
+						<Users size={20} />
+						referrals
+					</h3>
+					<p class="text-sm text-gray-500">who invited whom, and whether the invitee verified</p>
 				</div>
-				<div class="mt-4 flex flex-wrap gap-3">
-					<a
-						href="/admin/referrals"
-						class="rounded-full bg-black px-5 py-2 font-bold text-white transition-all hover:bg-gray-800"
-					>
-						admin view →
-					</a>
-					<a
-						href="/referrals"
-						class="rounded-full border-2 border-black px-5 py-2 font-bold transition-all hover:border-dashed"
-					>
-						public page →
-					</a>
-				</div>
-			</div>
+				<span class="text-xl font-bold">→</span>
+			</a>
 
 			<a
 				href="/admin/sources"
@@ -660,91 +536,6 @@
 				</div>
 				<span class="text-xl font-bold">→</span>
 			</a>
-
-			<!-- Check Unified Airtable Duplicates -->
-			<div class="mb-6 rounded-2xl border-4 border-black p-6">
-				<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-					<div>
-						<h3 class="flex items-center gap-2 text-lg font-bold">
-							<SearchCheck size={20} />
-							check unified airtable duplicates
-						</h3>
-						<p class="text-sm text-gray-500">
-							find projects submitted to other YSWS programs with the same code or playable URL
-						</p>
-					</div>
-					<button
-						onclick={checkUnifiedDuplicates}
-						disabled={dupChecking}
-						class="cursor-pointer rounded-full bg-black px-6 py-2 font-bold text-white transition-all hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
-					>
-						{dupChecking ? 'checking...' : 'check now'}
-					</button>
-				</div>
-
-				{#if dupError}
-					<div class="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">{dupError}</div>
-				{/if}
-
-				{#if dupResult}
-					<div class="mt-4 space-y-4">
-						<p class="text-sm text-gray-500">
-							checked {dupResult.totalChecked.toLocaleString()} scraps URLs against unified airtable
-						</p>
-
-						{#if dupResult.nonScrapsMatches.length > 0}
-							<div>
-								<h4 class="mb-2 text-sm font-bold text-red-600 uppercase">
-									scraps URLs found in other YSWS programs ({dupResult.nonScrapsMatches.length})
-								</h4>
-								<div class="max-h-96 space-y-2 overflow-y-auto">
-									{#each dupResult.nonScrapsMatches as match}
-										<div class="rounded-xl border-2 border-red-200 bg-red-50 p-3">
-											<div class="flex flex-wrap items-center gap-2">
-												<span
-													class="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white"
-													>submitted to: {match.ysws}</span
-												>
-												<span
-													class="rounded-full border-2 border-red-600 px-2 py-0.5 text-xs font-bold"
-													>{match.hours == null
-														? 'hours not listed'
-														: `${formatHours(match.hours)}h submitted there`}</span
-												>
-												<span class="text-xs text-gray-500">matched by: {match.matchType}</span>
-											</div>
-											{#if match.codeUrl}
-												<p class="mt-1 truncate text-sm">
-													<span class="font-bold">code:</span>
-													<a
-														href={safeUrl(match.codeUrl)}
-														target="_blank"
-														class="text-blue-600 hover:underline">{match.codeUrl}</a
-													>
-												</p>
-											{/if}
-											{#if match.playableUrl}
-												<p class="truncate text-sm">
-													<span class="font-bold">playable:</span>
-													<a
-														href={safeUrl(match.playableUrl)}
-														target="_blank"
-														class="text-blue-600 hover:underline">{match.playableUrl}</a
-													>
-												</p>
-											{/if}
-										</div>
-									{/each}
-								</div>
-							</div>
-						{:else}
-							<div class="rounded-lg bg-green-50 p-4">
-								<p class="font-bold text-green-700">no scraps URLs found in other YSWS programs</p>
-							</div>
-						{/if}
-					</div>
-				{/if}
-			</div>
 		</div>
 	{/if}
 {/if}

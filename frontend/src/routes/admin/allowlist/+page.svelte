@@ -50,7 +50,7 @@
 			requireLogin();
 			return;
 		}
-		if ((user.role !== 'admin' && user.role !== 'creator')) {
+		if (user.role !== 'admin' && user.role !== 'creator') {
 			goto('/dashboard');
 			return;
 		}
@@ -161,15 +161,15 @@
 </script>
 
 <svelte:head>
-	<title>allowed logins - scraps admin</title>
+	<title>whitelist - scraps admin</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl px-6 pt-24 pb-24 md:px-12">
-	<h1 class="mb-2 text-4xl font-bold">Allowed to Log In</h1>
+	<h1 class="mb-2 text-4xl font-bold">whitelist</h1>
 	<p class="mb-6 text-gray-600">
-		Add emails or Slack IDs. While this list has at least one entry, only listed people can log in:
-		everyone else is turned away at sign-in. Empty the list to reopen sign-up. Existing
-		admins/creators can always log in.
+		Ignore this for now, not needed. Add emails or Slack IDs. While this list has at least one
+		entry, only listed people can log in: everyone else is turned away at sign-in. Empty the list to
+		reopen sign-up. Existing admins/creators can always log in.
 	</p>
 
 	<div

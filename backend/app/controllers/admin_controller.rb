@@ -2,7 +2,7 @@ class AdminController < ApplicationController
   class GachaponError < StandardError; end
 
   before_action :authenticate_reviewer, only: %i[budget stats users show_user update_notes projects_index update_project_notes reviews show_review submit_review sync_hours]
-  before_action :authenticate_admin, only: %i[update_role user_bonuses delete_bonus orders orders_needs_info_count show_order update_order fulfill_orders update_order_notes delete_order restore_order undo_order_preview undo_order reject_all_orders adjust_balance shop_items create_shop_item update_shop_item delete_shop_item gachapons create_gachapon update_gachapon delete_gachapon news_index create_news update_news delete_news compute_pricing compute_roll_costs unship_project user_timeline unified_duplicates site_settings update_site_setting login_allowlist login_allowlist_users add_login_allowlist delete_login_allowlist raffle_tickets item_suggestions delete_item_suggestion fetch_user_address resync_user_orders]
+  before_action :authenticate_admin, only: %i[update_role user_bonuses delete_bonus orders orders_needs_info_count show_order update_order fulfill_orders update_order_notes delete_order restore_order undo_order_preview undo_order reject_all_orders adjust_balance shop_items create_shop_item update_shop_item delete_shop_item gachapons create_gachapon update_gachapon delete_gachapon news_index create_news update_news delete_news compute_pricing compute_roll_costs unship_project user_timeline site_settings update_site_setting login_allowlist login_allowlist_users add_login_allowlist delete_login_allowlist raffle_tickets item_suggestions delete_item_suggestion fetch_user_address resync_user_orders]
   before_action :authenticate_creator, only: %i[delete_user]
 
   def site_settings
@@ -50,36 +50,17 @@ class AdminController < ApplicationController
       { tier: tier, multiplier: mult, hours: (data[:hours] * 10).round / 10.0, projects: data[:projects] }
     end.sort_by { |t| t[:tier] }
 
-    shop_row = conn.select_one(<<~SQL)
-      SELECT
-        COALESCE(SUM(total_price),0) AS total_spent,
-        COALESCE(SUM(CASE WHEN order_type='purchase' THEN total_price ELSE 0 END),0) AS purchase_spent,
-        COALESCE(SUM(CASE WHEN order_type='consolation' THEN total_price ELSE 0 END),0) AS consolation_spent,
-        COALESCE(SUM(CASE WHEN order_type='luck_win' THEN total_price ELSE 0 END),0) AS luck_win_spent
-      FROM shop_orders
-    SQL
-    refinery_row = conn.select_one("SELECT COALESCE(SUM(cost),0) AS total FROM refinery_spending_history")
-
-    shop_total = shop_row["total_spent"].to_f
-    refinery_total = refinery_row["total"].to_f
-    total_scraps_spent = shop_total + refinery_total
-
     render_json({
       total_users: users_count,
       total_projects: projects_count,
+      projects_in_review: pending.length,
       total_hours: total_hours,
       weighted_grants: (total_hours / 10.0 * 100).round / 100.0,
       pending_hours: pending_hours,
       pending_weighted_grants: (pending_hours / 10.0 * 100).round / 100.0,
       in_progress_hours: in_progress_hours,
       in_progress_weighted_grants: (in_progress_hours / 10.0 * 100).round / 100.0,
-      shop_stats: {
-        total_scraps_spent: total_scraps_spent,
-        shop_purchases: shop_row["purchase_spent"].to_f,
-        shop_consolations: shop_row["consolation_spent"].to_f,
-        shop_luck_wins: shop_row["luck_win_spent"].to_f,
-        refinery_upgrades: refinery_total
-      },
+      economy: ScrapsService.economy(conn),
       tier_cost_breakdown: tier_cost_breakdown
     })
   end
@@ -1561,16 +1542,6 @@ class AdminController < ApplicationController
     })
   end
 
-  def unified_duplicates
-    return render_json({ error: "Unified Airtable not configured" }, status: :service_unavailable) unless unified_airtable_configured?
-    conn = ActiveRecord::Base.connection
-    projects = conn.select_all("SELECT id, github_url, playable_url FROM projects WHERE (status IN ('waiting_for_review','pending_admin_approval','shipped')) AND (deleted = 0 OR deleted IS NULL)").to_a
-    code_urls = projects.map { |p| p["github_url"] }.compact.to_set
-    playable_urls = projects.map { |p| p["playable_url"] }.compact.to_set
-    matches = search_unified_airtable_batch(code_urls, playable_urls) rescue []
-    render_json({ total_checked: code_urls.size + playable_urls.size, non_scraps_matches: matches })
-  end
-
   def delete_user
     target_id = params[:id].to_i
     return render_json({ error: "Cannot delete yourself" }, status: :bad_request) if current_user.id == target_id
@@ -1648,7 +1619,7 @@ class AdminController < ApplicationController
     SQL
     unclaimed_consolation = conn.select_value("SELECT COUNT(*) FROM shop_orders WHERE order_type = 'consolation' AND status = 'unclaimed'").to_i
     refinery_spent = conn.select_value("SELECT COALESCE(SUM(cost), 0) FROM refinery_spending_history").to_f
-    refinery_undoable = conn.select_value("SELECT COALESCE(SUM(cost), 0) FROM refinery_orders").to_f
+    refinery_undoable = ScrapsService.economy(conn)[:refundable_all]
     order_scraps = conn.select_value("SELECT COALESCE(SUM(total_price), 0) FROM shop_orders WHERE status NOT IN ('cancelled', 'deleted')").to_f
 
     earned = awarded + roll_delta + bonuses
@@ -1848,28 +1819,6 @@ class AdminController < ApplicationController
         else
           seen[r["id"]] = r.merge("match_type" => match_type)
           matches << seen[r["id"]]
-        end
-      end
-    end
-    matches
-  end
-
-  def search_unified_airtable_batch(code_urls, playable_urls)
-    return [] unless unified_airtable_configured?
-    base_url = "https://api.airtable.com/v0/#{ENV['UNIFIED_AIRTABLE_BASE_ID']}/#{ENV['UNIFIED_AIRTABLE_TABLE_ID']}"
-    seen = {}; matches = []
-
-    [[code_urls.to_a, "Code URL", "code_url"], [playable_urls.to_a, "Playable URL", "playable_url"]].each do |urls, field, match_type|
-      urls.each_slice(15) do |batch|
-        or_parts = batch.map { |u| "{#{field}}='#{u.gsub("'", "\\'")}'" }.join(",")
-        formula = "AND(YSWS!='scraps',OR(#{or_parts}))"
-        fetch_airtable_records(base_url, formula).each do |r|
-          if seen[r["id"]]
-            seen[r["id"]][:match_type] = "code_url, playable_url"
-          else
-            seen[r["id"]] = r.merge("match_type" => match_type)
-            matches << seen[r["id"]]
-          end
         end
       end
     end

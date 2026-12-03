@@ -72,7 +72,7 @@
 			requireLogin();
 			return;
 		}
-		if ((user.role !== 'admin' && user.role !== 'creator')) {
+		if (user.role !== 'admin' && user.role !== 'creator') {
 			goto('/dashboard');
 			return;
 		}
@@ -152,7 +152,7 @@
 		purchase: 'direct purchase',
 		luck_win: 'luck roll win',
 		gachapon: 'gachapon',
-		consolation: 'consolation prize',
+		consolation: 'lost roll (consolation prize)',
 		referral_reward: 'referral reward'
 	};
 </script>
@@ -367,6 +367,14 @@
 									<td class="py-2 text-right">{money(r.fulfillmentDollars)}</td>
 								</tr>
 							{/each}
+							<tr class="border-b border-gray-200">
+								<td class="py-2 font-bold">refinery upgrades</td>
+								<td class="py-2 text-right">—</td>
+								<td class="py-2 text-right">{num(budget.spent.refineryScraps)}</td>
+								<td class="py-2 text-right">—</td>
+								<td class="py-2 text-right">—</td>
+								<td class="py-2 text-right">—</td>
+							</tr>
 						</tbody>
 					</table>
 				</div>
