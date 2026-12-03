@@ -166,14 +166,7 @@
 			['city', (_, a) => a?.city],
 			['state', (_, a) => a?.state],
 			['postal code', (_, a) => a?.postalCode],
-			['country', (_, a) => a?.country],
-			['order type', (o) => o.orderType],
-			['status', (o) => o.status],
-			['ordered at', (o) => o.createdAt],
-			['tracking link', (o) => o.trackingNumber],
-			['order notes', (o) => o.notes],
-			['internal notes', (o) => o.internalNotes],
-			['note to user', (o) => o.userNote]
+			['country', (_, a) => a?.country]
 		];
 		downloadCsv(
 			[
@@ -509,7 +502,7 @@
 		<div>
 			<h1 class="mb-2 text-4xl font-bold md:text-5xl">{hq ? 'HQ ' : ''}{$t.nav.orders}</h1>
 			<p class="text-lg text-gray-600">
-				{hq ? 'items that get packed and sent from HQ' : $t.admin.manageOrdersAndFulfillment}
+				{hq ? 'get mihi to work' : $t.admin.manageOrdersAndFulfillment}
 			</p>
 			<a
 				href={hq ? '/admin/orders' : '/admin/orders/hq'}

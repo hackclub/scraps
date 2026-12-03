@@ -646,7 +646,7 @@ export default {
 		manageUsersAndPermissions: 'manage users and permissions',
 		manageAllProjects: 'browse every project on scraps',
 		manageShopItemsAndInventory: 'manage shop items and inventory',
-		manageOrdersAndFulfillment: 'manage shop orders and fulfillment',
+		manageOrdersAndFulfillment: 'ship the shippers some stuff bro',
 		manageAnnouncementsAndUpdates: 'manage announcements and updates',
 		addItem: 'add item',
 		addNews: 'add news',
