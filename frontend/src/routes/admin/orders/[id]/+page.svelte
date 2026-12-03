@@ -224,7 +224,7 @@
 		fulfillBatch([...(isOpen(order) ? [order.id] : []), ...sameAddressOthers.map((o) => o.id)]);
 	}
 
-	async function fulfillBatch(batch: number[]) {
+	async function fulfillBatch(batch: number[], message?: string) {
 		if (!order || batch.length === 0 || bulkLoading) return;
 		bulkLoading = true;
 		const tracking = trackingInput.trim() || null;
@@ -233,7 +233,12 @@
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				credentials: 'include',
-				body: JSON.stringify({ orderIds: batch, trackingNumber: tracking, mainOrderId: order.id })
+				body: JSON.stringify({
+					orderIds: batch,
+					trackingNumber: tracking,
+					mainOrderId: order.id,
+					userNote: message
+				})
 			});
 			const data = await response.json().catch(() => ({}));
 			if (!response.ok || data.error) throw new Error(data.error || 'failed to fulfill orders');
@@ -242,6 +247,10 @@
 				order.fulfilledAt = new Date().toISOString();
 				order.fulfilledByUsername = data.fulfilledByUsername ?? null;
 				if (tracking) order.trackingNumber = tracking;
+				if (message) {
+					order.userNote = message;
+					userNoteInput = message;
+				}
 			}
 			for (const other of order.otherOrders) {
 				if (batch.includes(other.id)) {
@@ -947,6 +956,8 @@
 	<FulfillFewModal
 		options={fulfillOptions}
 		username={order.username}
+		hasSlack={!!order.slackId}
+		savedMessage={isOpen(order) && !order.hq ? userNoteInput : ''}
 		loading={bulkLoading}
 		bind:tracking={trackingInput}
 		onconfirm={fulfillBatch}

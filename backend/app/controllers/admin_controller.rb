@@ -757,8 +757,12 @@ class AdminController < ApplicationController
     return render_json({ error: "Too many orders (max 50)" }, status: :bad_request) if ids.size > 50
 
     tracking = params[:trackingNumber].to_s.strip.presence
+    message = params[:userNote].to_s.strip.presence
+    return render_json({ error: "Message is too long (max 1500 characters)" }, status: :bad_request) if message && message.length > 1500
+
     conn = ActiveRecord::Base.connection
     rows = nil
+    main = nil
     error = nil
 
     ActiveRecord::Base.transaction do
@@ -775,15 +779,19 @@ class AdminController < ApplicationController
 
       tracking_sql = tracking ? ", tracking_number = #{conn.quote(tracking)}" : ""
       conn.execute("UPDATE shop_orders SET is_fulfilled = true, fulfilled_by_id = #{current_user.id}, fulfilled_at = NOW(), updated_at = NOW()#{tracking_sql} WHERE id IN (#{ids.join(',')})")
+      main = rows.find { |r| r["id"].to_i == params[:mainOrderId].to_i } || rows.first
+      conn.execute("UPDATE shop_orders SET user_note = #{conn.quote(message)} WHERE id = #{main['id'].to_i}") if message
     end
     return render_json({ error: error }, status: :unprocessable_entity) if error
 
     dm_sent = false
     if ENV["SLACK_BOT_TOKEN"].present?
       slack_id = conn.select_value("SELECT slack_id FROM users WHERE id = #{rows.first['user_id'].to_i}")
-      main = rows.find { |r| r["id"].to_i == params[:mainOrderId].to_i } || rows.first
-      names = rows.map { |r| [r["item_name"], r["size"].presence && "(#{r['size']})", r["quantity"].to_i > 1 ? "×#{r['quantity']}" : nil].compact.join(" ") }
-      dm_sent = SlackService.notify_orders_fulfilled(user_slack_id: slack_id, item_names: names, tracking_number: tracking, user_note: main["user_note"], token: ENV["SLACK_BOT_TOKEN"])
+      names = rows.group_by { |r| [r["item_name"], r["size"].presence] }.map do |(name, size), group|
+        total = group.sum { |r| r["quantity"].to_i }
+        [name, size && "(#{size})", total > 1 ? "x#{total}" : nil].compact.join(" ")
+      end
+      dm_sent = SlackService.notify_orders_fulfilled(user_slack_id: slack_id, item_names: names, tracking_number: tracking, user_note: params.key?(:userNote) ? message : main["user_note"], token: ENV["SLACK_BOT_TOKEN"])
     end
 
     render_json({ fulfilled_ids: ids, tracking_number: tracking, fulfilled_by_username: current_user.username, dm_sent: dm_sent })

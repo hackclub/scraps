@@ -16,6 +16,8 @@
 	let {
 		options,
 		username,
+		hasSlack,
+		savedMessage,
 		loading,
 		tracking = $bindable(),
 		onconfirm,
@@ -23,15 +25,18 @@
 	}: {
 		options: FulfillOption[];
 		username: string;
+		hasSlack: boolean;
+		savedMessage: string;
 		loading: boolean;
 		tracking: string;
-		onconfirm: (ids: number[]) => void;
+		onconfirm: (ids: number[], message?: string) => void;
 		onclose: () => void;
 	} = $props();
 
 	const picked = new SvelteSet<number>(
 		untrack(() => options.filter((o) => !o.hq && !o.differentAddress).map((o) => o.id))
 	);
+	let message = $state(untrack(() => savedMessage));
 	let pickedIds = $derived(options.filter((o) => picked.has(o.id)).map((o) => o.id));
 
 	function toggle(id: number) {
@@ -60,7 +65,7 @@
 	tabindex="-1"
 >
 	<div
-		class="flex max-h-[90vh] w-full max-w-md flex-col rounded-2xl border-4 border-black bg-white p-6"
+		class="flex max-h-[90vh] w-full max-w-md flex-col overflow-y-auto rounded-2xl border-4 border-black bg-white p-6"
 	>
 		<h2 id="fulfill-few-title" class="mb-1 text-2xl font-bold">fulfill a few</h2>
 		<p class="mb-3 text-sm text-gray-600">
@@ -84,7 +89,7 @@
 				>none</button
 			>
 		</div>
-		<ul class="mb-4 flex min-h-0 flex-col gap-2 overflow-y-auto">
+		<ul class="mb-4 flex min-h-40 flex-col gap-2 overflow-y-auto">
 			{#each options as o (o.id)}
 				<li>
 					<label
@@ -124,14 +129,31 @@
 				</li>
 			{/each}
 		</ul>
+		<label for="fulfill-few-tracking" class="mb-1 block text-sm font-bold"
+			>tracking number (optional)</label
+		>
 		<input
+			id="fulfill-few-tracking"
 			type="text"
-			placeholder="tracking # (optional)"
-			aria-label="tracking number"
 			bind:value={tracking}
 			disabled={loading}
-			class="mb-4 w-full rounded-lg border-2 border-black px-3 py-2 text-sm font-bold placeholder:text-gray-400 focus:border-dashed focus:outline-none"
+			class="mb-3 w-full rounded-lg border-2 border-black px-3 py-2 text-sm font-bold focus:border-dashed focus:outline-none"
 		/>
+		<label for="fulfill-few-message" class="mb-1 block text-sm font-bold"
+			>message to @{username} (optional)</label
+		>
+		<textarea
+			id="fulfill-few-message"
+			bind:value={message}
+			disabled={loading || !hasSlack}
+			rows="2"
+			maxlength="1500"
+			spellcheck="true"
+			placeholder={hasSlack
+				? 'e.g. your postcards are on the way, the rest ships separately!'
+				: 'no slack account linked for this user'}
+			class="mb-4 w-full shrink-0 rounded-lg border-2 border-black px-3 py-2 text-sm placeholder:text-gray-400 focus:border-dashed focus:outline-none disabled:opacity-50"
+		></textarea>
 		<div class="flex gap-3">
 			<button
 				onclick={close}
@@ -141,7 +163,7 @@
 				cancel
 			</button>
 			<button
-				onclick={() => onconfirm(pickedIds)}
+				onclick={() => onconfirm(pickedIds, message.trim() || savedMessage ? message.trim() : undefined)}
 				disabled={loading || pickedIds.length === 0}
 				class="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-4 border-black bg-green-500 px-4 py-2 font-bold text-white transition-all duration-200 hover:border-dashed hover:bg-green-600 disabled:cursor-not-allowed disabled:opacity-50"
 			>
