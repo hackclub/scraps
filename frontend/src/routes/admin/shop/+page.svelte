@@ -17,13 +17,12 @@
 		Dices,
 		PackageOpen,
 		Eye,
-		EyeOff,
-		Link
+		EyeOff
 	} from '@lucide/svelte';
 	import { getUser, requireLogin } from '$lib/auth-client';
 	import { API_URL, serverConfig } from '$lib/config';
 	import { t } from '$lib/i18n';
-	import { isInfiniteStock, stockLabel, computeRollThreshold } from '$lib/utils';
+	import { computeRollThreshold } from '$lib/utils';
 
 	interface ShopItem {
 		id: number;
@@ -373,6 +372,15 @@
 	);
 
 	let showDetailedEV = $state(false);
+
+	const ITEM_FILTERS = [
+		{ key: 'available', label: 'available', match: (i: ShopItem) => !i.hidden && i.count !== 0 },
+		{ key: 'out', label: 'out of stock', match: (i: ShopItem) => i.count === 0 },
+		{ key: 'private', label: 'private', match: (i: ShopItem) => !!i.hidden },
+		{ key: 'all', label: 'all', match: () => true }
+	] as const;
+	let itemFilter = $state<(typeof ITEM_FILTERS)[number]['key']>('available');
+	let shownItems = $derived(items.filter(ITEM_FILTERS.find((f) => f.key === itemFilter)!.match));
 
 	// Optimal pricing is fetched from the server so the UI always matches backend logic.
 	// When price is overridden, request EV-safe upgrade costs computed on the server.
@@ -965,20 +973,18 @@
 	</div>
 
 	<div class="mb-8 rounded-2xl border-4 border-black p-4">
-		<h3 class="mb-3 font-bold">scraps per hour reference</h3>
-		<div class="flex items-center gap-2 text-sm">
-			<Spool size={16} />
-			<span class="font-bold">{Math.round(SCRAPS_PER_HOUR)} scraps</span>
-			<span class="text-gray-500">≈ 1 hour of tracked work ≈ ${DOLLARS_PER_HOUR.toFixed(2)}</span>
-		</div>
-	</div>
-
-	<div class="mb-8 rounded-2xl border-4 border-black p-4">
 		<h3 class="mb-3 flex items-center gap-2 font-bold">
 			<TrendingUp size={18} />
 			pricing model reference
 		</h3>
-		<div class="grid grid-cols-1 gap-4 text-sm md:grid-cols-3">
+		<div class="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+			<div class="rounded-lg bg-gray-100 p-3">
+				<div class="mb-1 text-xs text-gray-500">1 hour of tracked work</div>
+				<div class="flex items-center gap-1 font-bold">
+					<Spool size={16} />
+					{Math.round(SCRAPS_PER_HOUR)} scraps ≈ ${DOLLARS_PER_HOUR.toFixed(2)}
+				</div>
+			</div>
 			<div class="rounded-lg bg-gray-100 p-3">
 				<div class="mb-1 text-xs text-gray-500">roll cost</div>
 				<div class="font-bold">price × effective% / 100</div>
@@ -1004,179 +1010,120 @@
 	{:else if items.length === 0}
 		<div class="py-12 text-center text-gray-500">{$t.refinery.noItemsAvailable}</div>
 	{:else}
-		<div class="grid gap-4">
-			{#each items as item}
-				{@const ev = getItemEVSummary(item)}
-				<div
-					class="rounded-2xl border-4 p-4 transition-all {ev.isUnderpriced
-						? 'border-red-600 bg-red-50'
-						: 'border-black'}"
+		<div class="mb-6 flex flex-wrap gap-2">
+			{#each ITEM_FILTERS as f (f.key)}
+				<button
+					onclick={() => (itemFilter = f.key)}
+					aria-pressed={itemFilter === f.key}
+					class="cursor-pointer rounded-full border-4 border-black px-4 py-2 font-bold transition-all duration-200 {itemFilter ===
+					f.key
+						? 'bg-black text-white'
+						: 'hover:border-dashed'}"
 				>
-					<div class="flex items-center gap-4">
-						<img
-							loading="lazy"
-							decoding="async"
-							src={item.image}
-							alt={item.name}
-							class="h-20 w-20 shrink-0 rounded-lg border-2 border-black object-cover"
-						/>
-						<div class="min-w-0 flex-1">
-							<h3 class="flex flex-wrap items-center gap-2 text-xl font-bold">
-								{item.name}
-								{#if item.gachaponOnly}
-									<span
-										class="rounded-full bg-purple-100 px-2 py-0.5 text-xs font-bold text-purple-700"
-										>gachapon only</span
-									>
-								{/if}
-								{#if item.consolationPrize}
-									<span
-										class="rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-bold text-yellow-700"
-										>consolation prize</span
-									>
-								{/if}
-								{#if item.hq}
-									<span class="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-700"
-										>HQ</span
-									>
-								{/if}
-								{#if item.hidden}
-									<span class="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-bold text-gray-700"
-										>private</span
-									>
-								{/if}
-							</h3>
-							<p class="text-sm wrap-break-word text-gray-600">{item.description}</p>
-							<div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
-								<span class="font-bold">${(item.price / SCRAPS_PER_DOLLAR).toFixed(2)}</span>
-								<span class="text-gray-500">·</span>
-								<span class="flex items-center gap-1 font-bold"
-									><Spool size={16} />{item.price}</span
-								>
-								{#each item.category
-									.split(',')
-									.map((c) => c.trim())
-									.filter(Boolean) as cat}
-									<span class="rounded-full bg-gray-100 px-2 py-0.5">{cat}</span>
-								{/each}
-								<span class="text-gray-500"
-									>{isInfiniteStock(item.count) ? '∞' : stockLabel(item.count)} in stock</span
-								>
-								<span class="text-gray-500">·</span>
-								<span class="text-gray-500">{item.baseProbability}% base</span>
-								<span class="text-gray-500">·</span>
-								<span class="text-gray-500">+{item.boostAmount ?? 1}%/upgrade</span>
-								<span class="text-gray-500">·</span>
-								<span class="text-gray-500"
-									>~{(item.price / SCRAPS_PER_HOUR).toFixed(1)} hrs to earn</span
-								>
-							</div>
-							{#if item.internalShopLink}
-								<p class="mt-2 flex items-center gap-1 text-xs text-gray-500">
-									<Link size={12} class="shrink-0" />
-									{#if /^https?:\/\//.test(item.internalShopLink)}
-										<a
-											href={item.internalShopLink}
-											target="_blank"
-											rel="noopener noreferrer"
-											class="truncate underline hover:text-black"
-										>
-											{item.internalShopLink}
-										</a>
-									{:else}
-										<span class="truncate">{item.internalShopLink}</span>
-									{/if}
-								</p>
-							{/if}
-						</div>
-						<div class="flex shrink-0 gap-2">
-							<button
-								onclick={() => toggleHidden(item)}
-								title={item.hidden
-									? 'private - click to make public'
-									: 'public - click to make private'}
-								class="cursor-pointer rounded-lg border-4 p-2 transition-all duration-200 hover:border-dashed {item.hidden
-									? 'border-gray-400 text-gray-400'
-									: 'border-black'}"
-							>
-								{#if item.hidden}
-									<EyeOff size={18} />
-								{:else}
-									<Eye size={18} />
-								{/if}
-							</button>
-							<button
-								onclick={() => openEditModal(item)}
-								class="cursor-pointer rounded-lg border-4 border-black p-2 transition-all duration-200 hover:border-dashed"
-							>
-								<Pencil size={18} />
-							</button>
-							<button
-								onclick={() => requestDelete(item.id)}
-								class="cursor-pointer rounded-lg border-4 border-red-600 p-2 text-red-600 transition-all duration-200 hover:bg-red-50"
-							>
-								<Trash2 size={18} />
-							</button>
-						</div>
-					</div>
-
-					<!-- EV Summary Bar -->
-					<div
-						class="mt-3 flex flex-wrap items-center gap-3 rounded-lg px-3 py-2 text-xs {ev.isUnderpriced
-							? 'bg-red-100'
-							: 'bg-gray-100'}"
-					>
-						<div class="flex-1">
-							<div class="mb-1 text-xs text-gray-500">best player strategy</div>
-							<div class="flex items-center gap-3">
-								<div class="font-bold">level {ev.bestPlayerLevel}</div>
-								<div class="text-gray-600">cost {ev.bestPlayerCost} scraps</div>
-								{#if ev.isUnderpriced}
-									<div class="font-bold text-red-600">underpriced</div>
-								{/if}
-								<div class="text-gray-500">margin {ev.marginPercent}%</div>
-							</div>
-						</div>
-						<div class="flex gap-2">
-							<button
-								onclick={() => (showDetailedEV = !showDetailedEV)}
-								class="cursor-pointer rounded-full border-4 border-black px-4 py-2 font-bold transition-all duration-200 hover:border-dashed"
-							>
-								{showDetailedEV ? 'hide details' : 'show details'}
-							</button>
-						</div>
-					</div>
-
-					{#if showDetailedEV}
-						<div class="mt-3">
-							<table class="w-full text-sm">
-								<thead>
-									<tr class="text-left text-xs text-gray-600">
-										<th class="py-2">level</th>
-										<th>eff%</th>
-										<th>roll cost</th>
-										<th>upgrade cost</th>
-										<th>expected rolls</th>
-										<th>expected total</th>
-									</tr>
-								</thead>
-								<tbody>
-									{#each ev.results as r}
-										<tr class="border-t">
-											<td class="py-2">{r.upgradeLevel}</td>
-											<td>{r.effectiveProbability}%</td>
-											<td>{r.rollCost}</td>
-											<td>{r.upgradeCostCumulative}</td>
-											<td>{r.expectedRolls}</td>
-											<td>{r.expectedTotalCost}</td>
-										</tr>
-									{/each}
-								</tbody>
-							</table>
-						</div>
-					{/if}
-				</div>
+					{f.label} ({items.filter(f.match).length})
+				</button>
 			{/each}
+		</div>
+		<div class="overflow-x-auto rounded-2xl border-4 border-black">
+			<table class="w-full min-w-[600px]">
+				<thead>
+					<tr class="border-b-4 border-black bg-black text-white">
+						<th class="px-4 py-4 text-left font-bold">item</th>
+						<th class="px-4 py-4 text-right font-bold">actions</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each shownItems as item (item.id)}
+						{@const ev = getItemEVSummary(item)}
+						<tr
+							class="border-b-2 border-black/20 last:border-b-0 {item.count === 0
+								? 'bg-gray-100'
+								: 'hover:bg-gray-50'}"
+						>
+							<td class="px-4 py-3">
+								<div
+									class="flex items-center gap-3 {item.count === 0 ? 'opacity-50 grayscale' : ''}"
+								>
+									<img
+										loading="lazy"
+										decoding="async"
+										src={item.image}
+										alt=""
+										class="h-10 w-10 shrink-0 rounded-lg border-2 border-black object-cover"
+									/>
+									<div class="flex flex-wrap items-center gap-2">
+										<span
+											title={item.count === 0 ? 'out of stock' : undefined}
+											class="font-bold {item.hidden ? 'text-gray-400' : ''} {item.count === 0
+												? 'line-through'
+												: ''}">{item.name}</span
+										>
+										{#if item.gachaponOnly}
+											<span
+												class="rounded-full bg-purple-100 px-2 py-0.5 text-xs font-bold text-purple-700"
+												>gachapon only</span
+											>
+										{/if}
+										{#if item.consolationPrize}
+											<span
+												class="rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-bold text-yellow-700"
+												>consolation prize</span
+											>
+										{/if}
+										{#if item.hq}
+											<span
+												class="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-700"
+												>HQ</span
+											>
+										{/if}
+										{#if ev.isUnderpriced}
+											<span
+												class="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700"
+												>underpriced</span
+											>
+										{/if}
+									</div>
+								</div>
+							</td>
+							<td class="px-4 py-3">
+								<div class="flex items-center justify-end gap-2">
+									<button
+										onclick={() => toggleHidden(item)}
+										title={item.hidden
+											? 'private - click to make public'
+											: 'public - click to make private'}
+										class="flex cursor-pointer items-center gap-1 rounded-full border-4 px-3 py-1 text-sm font-bold transition-all duration-200 hover:border-dashed {item.hidden
+											? 'border-gray-400 text-gray-400'
+											: 'border-black'}"
+									>
+										{#if item.hidden}
+											<EyeOff size={14} /> private
+										{:else}
+											<Eye size={14} /> public
+										{/if}
+									</button>
+									<button
+										onclick={() => openEditModal(item)}
+										class="cursor-pointer rounded-full border-4 border-black px-3 py-1 text-sm font-bold transition-all duration-200 hover:border-dashed"
+									>
+										{$t.common.edit}
+									</button>
+									<button
+										onclick={() => requestDelete(item.id)}
+										class="cursor-pointer rounded-full border-4 border-red-600 px-3 py-1 text-sm font-bold text-red-600 transition-all duration-200 hover:bg-red-50"
+									>
+										delete
+									</button>
+								</div>
+							</td>
+						</tr>
+					{:else}
+						<tr>
+							<td colspan="2" class="px-4 py-8 text-center text-gray-500">no items here</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
 		</div>
 	{/if}
 

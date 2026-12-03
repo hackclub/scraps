@@ -23,8 +23,8 @@
 			],
 			tbd: false
 		},
-		{ n: 3, images: [], tbd: true },
-		{ n: 4, images: [], tbd: true }
+		{ n: 3, images: ['/raffle/week3-rewards.webp'], tbd: false },
+		{ n: 4, images: ['/raffle/week4-rewards.webp'], tbd: false }
 	];
 
 	function drawDate(n: number): Date {

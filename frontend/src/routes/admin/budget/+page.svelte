@@ -41,6 +41,7 @@
 			realizedMultiplier: number | null;
 		};
 		bonusesScraps: number;
+		deletedProjectsScraps: number;
 		queue: { projects: number; hours: number; projectedScraps: number; assumedMultiplier: number };
 		committed: { scraps: number; dollars: number; perHour: number | null };
 		projectedWithQueue: { dollars: number; perHour: number | null };
@@ -274,6 +275,8 @@
 					<dd class="text-right font-bold">{num(budget.approved.payoutRollScraps)}</dd>
 					<dt class="text-gray-600">other bonuses (net)</dt>
 					<dd class="text-right font-bold">{num(budget.bonusesScraps)}</dd>
+					<dt class="text-gray-600">paid for deleted projects</dt>
+					<dd class="text-right font-bold">{num(budget.deletedProjectsScraps)}</dd>
 				</dl>
 				<p class="mt-4 mb-2 text-sm font-bold">payout bonus roll</p>
 				<dl class="grid grid-cols-2 gap-y-2 text-sm">

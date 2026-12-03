@@ -1585,7 +1585,8 @@ class AdminController < ApplicationController
     spd = ScrapsService::SCRAPS_PER_DOLLAR
     sph = ScrapsService::SCRAPS_PER_HOUR
 
-    shipped = conn.select_one("SELECT COUNT(*) AS n, COALESCE(SUM(COALESCE(hours_override, hours)), 0) AS h, COALESCE(SUM(scraps_awarded), 0) AS s FROM projects WHERE status = 'shipped' AND (deleted = 0 OR deleted IS NULL)")
+    shipped = conn.select_one("SELECT COUNT(*) AS n, COALESCE(SUM(COALESCE(hours_override, hours)), 0) AS h, COALESCE(SUM(CASE WHEN status <> 'shipped' AND scraps_paid_amount > 0 THEN scraps_paid_amount ELSE scraps_awarded END), 0) AS s FROM projects WHERE #{COUNTS_AS_SHIPPED_SQL}")
+    deleted_paid = conn.select_value("SELECT COALESCE(SUM(CASE WHEN scraps_paid_amount > 0 THEN scraps_paid_amount ELSE scraps_awarded END), 0) FROM projects WHERE scraps_awarded > 0 AND (scraps_paid_at IS NOT NULL OR scraps_paid_amount > 0) AND NOT COALESCE((#{COUNTS_AS_SHIPPED_SQL}), false)").to_f
     hours = shipped["h"].to_f
     awarded = shipped["s"].to_f
     avg_mult = hours > 0 ? awarded / (hours * sph) : nil
@@ -1605,7 +1606,12 @@ class AdminController < ApplicationController
     roll_expected = PayoutRollService::EXPECTED_MULTIPLIER
 
     queue = conn.select_all("SELECT * FROM projects WHERE status IN ('waiting_for_review', 'pending_admin_approval') AND (deleted = 0 OR deleted IS NULL)").to_a
-    queue_hours = queue.sum { |pr| (EffectiveHoursService.compute_for_project(pr)[:effective_hours] rescue (pr["hours_override"] || pr["hours"])).to_f }
+    queue_hours = queue.sum do |pr|
+      already_approved = pr["scraps_paid_amount"].to_f > 0 ? (pr["hours_override"] || pr["hours"]).to_f : 0.0
+      candidate = already_approved > 0 ? pr.merge("hours_override" => nil) : pr
+      waiting = (EffectiveHoursService.compute_for_project(candidate)[:effective_hours] rescue (candidate["hours_override"] || candidate["hours"])).to_f
+      [waiting - already_approved, 0.0].max
+    end
     queue_mult = avg_mult || 1.0
     queue_scraps = queue_hours * sph * queue_mult * roll_expected
 
@@ -1622,7 +1628,7 @@ class AdminController < ApplicationController
     refinery_undoable = ScrapsService.economy(conn)[:refundable_all]
     order_scraps = conn.select_value("SELECT COALESCE(SUM(total_price), 0) FROM shop_orders WHERE status NOT IN ('cancelled', 'deleted')").to_f
 
-    earned = awarded + roll_delta + bonuses
+    earned = awarded + deleted_paid + roll_delta + bonuses
     spent = order_scraps + refinery_spent
     item_dollars = routes.sum { |r| r[:item_value_scraps] } / spd
     fulfillment_dollars = routes.sum { |r| r[:fulfillment_dollars] }
@@ -1650,6 +1656,7 @@ class AdminController < ApplicationController
         realized_multiplier: roll_stats && roll_stats["decided_base"].to_f > 0 ? (roll_stats["decided_final"].to_f / roll_stats["decided_base"].to_f).round(3) : nil
       },
       bonuses_scraps: bonuses.to_i,
+      deleted_projects_scraps: deleted_paid.to_i,
       queue: { projects: queue.length, hours: queue_hours.round(1), projected_scraps: queue_scraps.round, assumed_multiplier: queue_mult.round(3) },
       committed: { scraps: earned.to_i, dollars: committed_dollars.round(2), per_hour: per_hour.(committed_dollars, hours) },
       projected_with_queue: { dollars: ((earned + queue_scraps) / spd).round(2), per_hour: per_hour.((earned + queue_scraps) / spd, hours + queue_hours) },
