@@ -23,6 +23,7 @@
 	import { t } from '$lib/i18n';
 	import { parseShippingAddress, type ShippingAddress } from '$lib/address';
 	import { downloadLetterLabels } from '$lib/letterLabels';
+	import QuantityBadge from './QuantityBadge.svelte';
 	import ResyncAddressesButton from './ResyncAddressesButton.svelte';
 
 	let { hq = false }: { hq?: boolean } = $props();
@@ -728,9 +729,12 @@
 					/>
 
 					<div class="min-w-0 flex-1">
-						<p class="truncate text-lg font-bold">
-							{order.itemName}{order.size ? ` · ${order.size}` : ''}
-						</p>
+						<div class="flex items-center gap-2">
+							<p class="truncate text-lg font-bold">
+								{order.itemName}{order.size ? ` · ${order.size}` : ''}
+							</p>
+							<QuantityBadge quantity={order.quantity} />
+						</div>
 						<div class="flex items-center gap-1.5 text-sm text-gray-500">
 							{#if order.userAvatar}
 								<img src={order.userAvatar} alt="" class="h-5 w-5 rounded-full object-cover" />

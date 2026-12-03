@@ -24,6 +24,7 @@
 	import { t } from '$lib/i18n';
 	import { safeUrl } from '$lib/safeUrl';
 	import FulfillFewModal from '$lib/components/admin/FulfillFewModal.svelte';
+	import QuantityBadge from '$lib/components/admin/QuantityBadge.svelte';
 	import LetterButton from '$lib/components/admin/LetterButton.svelte';
 	import {
 		type ShippingAddress,
@@ -144,6 +145,10 @@
 			: []
 	);
 	let bulkCount = $derived(sameAddressOthers.length + (order && isOpen(order) ? 1 : 0));
+	let bulkItems = $derived(
+		sameAddressOthers.reduce((sum, o) => sum + o.quantity, 0) +
+			(order && isOpen(order) ? order.quantity : 0)
+	);
 	let fulfillOptions = $derived(
 		order
 			? [
@@ -545,7 +550,10 @@
 						class="h-16 w-16 shrink-0 rounded-lg border-2 border-black object-cover"
 					/>
 					<div class="min-w-0 flex-1">
-						<h1 class="text-2xl font-bold md:text-3xl">{order.itemName}</h1>
+						<div class="flex flex-wrap items-center gap-2">
+							<h1 class="text-2xl font-bold md:text-3xl">{order.itemName}</h1>
+							<QuantityBadge quantity={order.quantity} />
+						</div>
 						<div class="flex flex-wrap items-center gap-2 text-sm text-gray-600">
 							<a href="/admin/users/{order.userId}" class="font-bold hover:underline"
 								>@{order.username}</a
@@ -554,10 +562,6 @@
 							<span>{formatDate(order.createdAt)}</span>
 							<span class="text-gray-400">•</span>
 							<span class="font-bold">{order.totalPrice} scraps</span>
-							{#if order.quantity > 1}
-								<span class="text-gray-400">•</span>
-								<span class="font-bold text-gray-500">×{order.quantity}</span>
-							{/if}
 							{#if order.size}
 								<span class="text-gray-400">•</span>
 								<span
@@ -835,7 +839,9 @@
 							{#each differentAddressOthers as d (d.id)}
 								<li>
 									<a href="/admin/orders/{d.id}" class="font-bold hover:underline">#{d.id}</a>
-									{d.itemName}{d.size ? ` (${d.size})` : ''}
+									{d.itemName}{d.size ? ` (${d.size})` : ''}{d.quantity > 1
+										? ` ×${d.quantity}`
+										: ''}
 								</li>
 							{/each}
 						</ul>
@@ -848,7 +854,9 @@
 						class="mb-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border-4 border-black bg-green-500 px-4 py-2 font-bold text-white transition-all duration-200 hover:border-dashed hover:bg-green-600 disabled:cursor-not-allowed disabled:opacity-50"
 					>
 						<Check size={16} />
-						{bulkLoading ? 'fulfilling...' : `fulfill all ${bulkCount} (1 DM)`}
+						{bulkLoading
+							? 'fulfilling...'
+							: `fulfill all ${bulkCount} (${bulkItems > bulkCount ? `${bulkItems} items, ` : ''}1 DM)`}
 					</button>
 				{/if}
 				{#if order.otherOrders.length === 0}
@@ -873,11 +881,10 @@
 									<a href="/admin/orders/{other.id}" class="min-w-0 flex-1 hover:underline">
 										<p class="truncate text-sm font-bold">{other.itemName}</p>
 										<p class="text-xs text-gray-500">
-											#{other.id}{other.quantity > 1 ? ` • ×${other.quantity}` : ''}{other.size
-												? ` • size ${other.size}`
-												: ''}
+											#{other.id}{other.size ? ` • size ${other.size}` : ''}
 										</p>
 									</a>
+									<QuantityBadge quantity={other.quantity} />
 								</div>
 								<div class="mt-2 flex flex-wrap items-center gap-1">
 									<span

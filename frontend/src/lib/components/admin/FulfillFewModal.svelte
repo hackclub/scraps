@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { Check } from '@lucide/svelte';
+	import QuantityBadge from './QuantityBadge.svelte';
 
 	interface FulfillOption {
 		id: number;
@@ -37,7 +38,9 @@
 		untrack(() => options.filter((o) => !o.hq && !o.differentAddress).map((o) => o.id))
 	);
 	let message = $state(untrack(() => savedMessage));
-	let pickedIds = $derived(options.filter((o) => picked.has(o.id)).map((o) => o.id));
+	let pickedOptions = $derived(options.filter((o) => picked.has(o.id)));
+	let pickedIds = $derived(pickedOptions.map((o) => o.id));
+	let pickedItems = $derived(pickedOptions.reduce((sum, o) => sum + o.quantity, 0));
 
 	function toggle(id: number) {
 		if (!picked.delete(id)) picked.add(id);
@@ -114,14 +117,13 @@
 						<span class="min-w-0 flex-1">
 							<span class="block truncate text-sm font-bold">{o.itemName}</span>
 							<span class="block text-xs text-gray-500">
-								#{o.id}{o.quantity > 1 ? ` • ×${o.quantity}` : ''}{o.size
-									? ` • size ${o.size}`
-									: ''}
+								#{o.id}{o.size ? ` • size ${o.size}` : ''}
 							</span>
 							{#if o.differentAddress}
 								<span class="block text-xs font-bold text-yellow-700">different address</span>
 							{/if}
 						</span>
+						<QuantityBadge quantity={o.quantity} />
 						{#if o.hq}
 							<span class="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-700"
 								>HQ</span
@@ -173,7 +175,9 @@
 				class="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-4 border-black bg-green-500 px-4 py-2 font-bold text-white transition-all duration-200 hover:border-dashed hover:bg-green-600 disabled:cursor-not-allowed disabled:opacity-50"
 			>
 				<Check size={16} />
-				{loading ? 'fulfilling...' : `fulfill ${pickedIds.length} (1 DM)`}
+				{loading
+					? 'fulfilling...'
+					: `fulfill ${pickedIds.length} (${pickedItems > pickedIds.length ? `${pickedItems} items, ` : ''}1 DM)`}
 			</button>
 		</div>
 	</div>

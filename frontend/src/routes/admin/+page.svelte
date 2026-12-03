@@ -5,7 +5,6 @@
 		Users,
 		FolderKanban,
 		Clock,
-		Scale,
 		Hourglass,
 		ShieldAlert,
 		Coins,
@@ -33,18 +32,14 @@
 		shopConsolations: number;
 		shopLuckWins: number;
 		refineryUpgrades: number;
-		costPerHour: number;
 	}
 
 	interface Stats {
 		totalUsers: number;
 		totalProjects: number;
 		totalHours: number;
-		weightedGrants: number;
 		pendingHours: number;
-		pendingWeightedGrants: number;
 		inProgressHours: number;
-		inProgressWeightedGrants: number;
 		shopStats?: ShopStats;
 	}
 
@@ -53,8 +48,6 @@
 	let error = $state<string | null>(null);
 	let isAdmin = $state(false);
 	let blocked = $state(false);
-
-
 
 	// Unified duplicates state
 	interface DuplicateRecord {
@@ -224,7 +217,8 @@
 	<CaughtSnooping />
 {:else}
 	<div class="mx-auto max-w-4xl px-6 pt-24 pb-24 md:px-12">
-		<h1 class="mb-8 text-4xl font-bold md:text-5xl">{$t.admin.adminInfo}</h1>
+		<h1 class="mb-2 text-4xl font-bold md:text-5xl">{$t.admin.adminInfo}</h1>
+		<p class="mb-8 text-lg text-gray-600">{$t.admin.adminInfoSubtitle}</p>
 
 		{#if loading}
 			<div class="py-12 text-center text-gray-500">{$t.admin.loadingStats}</div>
@@ -232,104 +226,71 @@
 			<div class="py-12 text-center text-red-600">{$t.common.error}: {error}</div>
 		{:else if stats}
 			<div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-				<div class="flex items-center gap-4 rounded-2xl border-4 border-black p-6">
-					<div class="flex h-16 w-16 items-center justify-center rounded-full bg-black text-white">
-						<Users size={32} />
+				<div class="flex flex-col gap-6">
+					<div class="flex flex-1 items-center gap-4 rounded-2xl border-4 border-black p-6">
+						<div
+							class="flex h-16 w-16 items-center justify-center rounded-full bg-black text-white"
+						>
+							<Users size={32} />
+						</div>
+						<div>
+							<p class="text-sm font-bold text-gray-500">total users</p>
+							<p class="text-4xl font-bold">{stats.totalUsers.toLocaleString()}</p>
+						</div>
 					</div>
-					<div>
-						<p class="text-sm font-bold text-gray-500">total users</p>
-						<p class="text-4xl font-bold">{stats.totalUsers.toLocaleString()}</p>
+
+					<div class="flex flex-1 items-center gap-4 rounded-2xl border-4 border-black p-6">
+						<div
+							class="flex h-16 w-16 items-center justify-center rounded-full bg-black text-white"
+						>
+							<FolderKanban size={32} />
+						</div>
+						<div>
+							<p class="text-sm font-bold text-gray-500">total projects</p>
+							<p class="text-4xl font-bold">{stats.totalProjects.toLocaleString()}</p>
+						</div>
 					</div>
 				</div>
 
-				<div class="flex items-center gap-4 rounded-2xl border-4 border-black p-6">
-					<div class="flex h-16 w-16 items-center justify-center rounded-full bg-black text-white">
-						<FolderKanban size={32} />
+				<div class="flex flex-col gap-6">
+					<div class="flex items-center gap-4 rounded-2xl border-4 border-black p-6">
+						<div
+							class="flex h-16 w-16 items-center justify-center rounded-full bg-black text-white"
+						>
+							<Clock size={32} />
+						</div>
+						<div>
+							<p class="text-sm font-bold text-gray-500">total shipped hours</p>
+							<p class="text-4xl font-bold">{stats.totalHours.toLocaleString()}h</p>
+						</div>
 					</div>
-					<div>
-						<p class="text-sm font-bold text-gray-500">total projects</p>
-						<p class="text-4xl font-bold">{stats.totalProjects.toLocaleString()}</p>
-					</div>
-				</div>
 
-				<div class="flex items-center gap-4 rounded-2xl border-4 border-black p-6">
-					<div class="flex h-16 w-16 items-center justify-center rounded-full bg-black text-white">
-						<Clock size={32} />
-					</div>
-					<div>
-						<p class="text-sm font-bold text-gray-500">total shipped hours</p>
-						<p class="text-4xl font-bold">{stats.totalHours.toLocaleString()}h</p>
-					</div>
-				</div>
-
-				<div class="flex items-center gap-4 rounded-2xl border-4 border-black p-6">
-					<div class="flex h-16 w-16 items-center justify-center rounded-full bg-black text-white">
-						<Scale size={32} />
-					</div>
-					<div>
-						<p class="text-sm font-bold text-gray-500">weighted grants</p>
-						<p class="text-4xl font-bold">{stats.weightedGrants.toLocaleString()}</p>
-						<p class="text-xs text-gray-400">total hours ÷ 10</p>
-					</div>
-				</div>
-
-				<div
-					class="flex items-center gap-4 rounded-2xl border-4 border-yellow-500 bg-yellow-50 p-6"
-				>
 					<div
-						class="flex h-16 w-16 items-center justify-center rounded-full bg-yellow-500 text-white"
+						class="flex items-center gap-4 rounded-2xl border-4 border-yellow-500 bg-yellow-50 p-6"
 					>
-						<Hourglass size={32} />
+						<div
+							class="flex h-16 w-16 items-center justify-center rounded-full bg-yellow-500 text-white"
+						>
+							<Hourglass size={32} />
+						</div>
+						<div>
+							<p class="text-sm font-bold text-gray-500">in progress hours</p>
+							<p class="text-4xl font-bold text-yellow-600">
+								{stats.inProgressHours.toLocaleString()}h
+							</p>
+						</div>
 					</div>
-					<div>
-						<p class="text-sm font-bold text-gray-500">in progress hours</p>
-						<p class="text-4xl font-bold text-yellow-600">
-							{stats.inProgressHours.toLocaleString()}h
-						</p>
-					</div>
-				</div>
 
-				<div
-					class="flex items-center gap-4 rounded-2xl border-4 border-yellow-500 bg-yellow-50 p-6"
-				>
-					<div
-						class="flex h-16 w-16 items-center justify-center rounded-full bg-yellow-500 text-white"
-					>
-						<Scale size={32} />
-					</div>
-					<div>
-						<p class="text-sm font-bold text-gray-500">in progress weighted grants</p>
-						<p class="text-4xl font-bold text-yellow-600">
-							{stats.inProgressWeightedGrants.toLocaleString()}
-						</p>
-						<p class="text-xs text-gray-400">in progress hours ÷ 10</p>
-					</div>
-				</div>
-
-				<div class="flex items-center gap-4 rounded-2xl border-4 border-blue-500 bg-blue-50 p-6">
-					<div
-						class="flex h-16 w-16 items-center justify-center rounded-full bg-blue-500 text-white"
-					>
-						<Hourglass size={32} />
-					</div>
-					<div>
-						<p class="text-sm font-bold text-gray-500">pending review hours</p>
-						<p class="text-4xl font-bold text-blue-600">{stats.pendingHours.toLocaleString()}h</p>
-					</div>
-				</div>
-
-				<div class="flex items-center gap-4 rounded-2xl border-4 border-blue-500 bg-blue-50 p-6">
-					<div
-						class="flex h-16 w-16 items-center justify-center rounded-full bg-blue-500 text-white"
-					>
-						<Scale size={32} />
-					</div>
-					<div>
-						<p class="text-sm font-bold text-gray-500">pending weighted grants</p>
-						<p class="text-4xl font-bold text-blue-600">
-							{stats.pendingWeightedGrants.toLocaleString()}
-						</p>
-						<p class="text-xs text-gray-400">pending hours ÷ 10</p>
+					<div class="flex items-center gap-4 rounded-2xl border-4 border-blue-500 bg-blue-50 p-6">
+						<div
+							class="flex h-16 w-16 items-center justify-center rounded-full bg-blue-500 text-white"
+						>
+							<Hourglass size={32} />
+						</div>
+						<div>
+							<p class="text-sm font-bold text-gray-500">pending review hours</p>
+							<p class="text-4xl font-bold text-blue-600">{stats.pendingHours.toLocaleString()}h</p>
+						</div>
 					</div>
 				</div>
 			</div>
@@ -348,7 +309,10 @@
 						<div>
 							<p class="text-sm font-bold text-gray-500">shop cost per hour</p>
 							<p class="text-4xl font-bold text-green-700">
-								${(stats.shopStats.costPerHour / SCRAPS_PER_DOLLAR).toFixed(2)}
+								${(stats.totalHours > 0
+									? stats.shopStats.totalScrapsSpent / stats.totalHours / SCRAPS_PER_DOLLAR
+									: 0
+								).toFixed(2)}
 							</p>
 							<p class="text-xs text-gray-400">scraps spent ÷ shipped hours (in USD)</p>
 						</div>
@@ -508,7 +472,9 @@
 					<p class="text-sm text-gray-500">loading...</p>
 				{:else if raffleWeek}
 					<p class="mb-2 text-xs text-gray-500">
-						draw {new Date(raffleWeek.drawAt).toLocaleString()} · {raffleWeek.open ? 'open' : 'closed'}
+						draw {new Date(raffleWeek.drawAt).toLocaleString()} · {raffleWeek.open
+							? 'open'
+							: 'closed'}
 					</p>
 					{#if raffleWeek.entries.length === 0}
 						<p class="text-sm text-gray-500">no tickets placed this week</p>

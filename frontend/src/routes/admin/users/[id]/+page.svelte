@@ -29,6 +29,7 @@
 	import { formatHours } from '$lib/utils';
 	import { t } from '$lib/i18n';
 	import LetterButton from '$lib/components/admin/LetterButton.svelte';
+	import QuantityBadge from '$lib/components/admin/QuantityBadge.svelte';
 	import TrustDot, { type TrustLevel } from '$lib/components/admin/TrustDot.svelte';
 
 	let { data } = $props();
@@ -747,9 +748,7 @@
 					<div class="flex flex-col gap-2">
 						{#if targetUser.slackId}
 							<a
-								href="https://app.slack.com/client/E09V59WQY1E/{targetUser.slackId}"
-								target="_blank"
-								rel="noopener noreferrer"
+								href="slack://user?team=T0266FRGM&id={targetUser.slackId}"
 								title={targetUser.slackId}
 								class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border-4 border-black px-3 py-1.5 text-sm font-bold transition-all duration-200 hover:border-dashed"
 							>
@@ -1077,8 +1076,8 @@
 												{/if}
 												<span class="truncate">
 													{order.itemName ?? 'unknown item'}{order.size ? ` · ${order.size}` : ''}
-													{#if order.quantity > 1}× {order.quantity}{/if}
 												</span>
+												<QuantityBadge quantity={order.quantity} />
 											</span>
 											<span class="flex shrink-0 items-center gap-3 text-gray-500">
 												<span>{order.orderType.replace(/_/g, ' ')}</span>

@@ -640,6 +640,7 @@ export default {
 	},
 	admin: {
 		adminInfo: 'admin info',
+		adminInfoSubtitle: 'da info tm',
 		reviewQueue: 'review queue',
 		projectsWaitingForReview: 'projects waiting for review',
 		noProjectsWaitingForReview: 'no projects waiting for review',
