@@ -16,11 +16,6 @@
 	}: {
 		itemName: string;
 		finalNumber: number;
-		// The real cutoff a roll must land at-or-under to win — pass
-		// computeRollThreshold(effectiveProbability) from $lib/utils, not the
-		// raw displayed probability. They differ on purpose (see
-		// shop_controller.rb's try_luck comment on display_rolled), and tiles
-		// 1..winThreshold are the tiles that actually win.
 		winThreshold: number;
 		won: boolean;
 		onDone: () => void;

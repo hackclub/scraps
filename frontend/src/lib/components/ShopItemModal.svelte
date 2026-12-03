@@ -192,7 +192,11 @@
 					finalNumber: data.rolled,
 					won: false,
 					finish: () =>
-						onConsolation(data.consolationOrderId, data.rolled, Math.floor(data.effectiveProbability))
+						onConsolation(
+							data.consolationOrderId,
+							data.rolled,
+							Math.floor(data.effectiveProbability)
+						)
 				};
 			} else {
 				alertType = 'error';
@@ -481,11 +485,11 @@
 				{$t.shop.soldOut}
 			</span>
 		{:else}
-			<div class="flex gap-2">
+			<div class="flex flex-col gap-2 sm:flex-row">
 				<button
 					onclick={() => (showConfirmation = true)}
 					disabled={tryingLuck || purchasing || !canAfford || needsSize}
-					class="flex-1 cursor-pointer rounded-full bg-black px-4 py-3 text-lg font-bold text-white transition-all duration-200 hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+					class="cursor-pointer rounded-full bg-black px-4 py-3 text-lg font-bold text-white transition-all duration-200 hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-1"
 				>
 					{#if !canAfford}
 						{$t.shop.notEnoughScraps}
@@ -498,10 +502,12 @@
 				<button
 					onclick={() => (showBuyConfirmation = true)}
 					disabled={tryingLuck || purchasing || !canAffordFull || needsSize}
-					class="cursor-pointer rounded-full border-4 border-black px-4 py-3 font-bold transition-all duration-200 hover:border-dashed disabled:cursor-not-allowed disabled:opacity-50"
+					class="flex cursor-pointer items-center justify-center gap-2 rounded-full border-4 border-black px-4 py-3 text-lg font-bold whitespace-nowrap transition-all duration-200 hover:border-dashed disabled:cursor-not-allowed disabled:opacity-50"
 					title={$t.shop.buyNowTooltip}
 				>
 					<ShoppingBag size={20} />
+					{$t.shop.buyNow}
+					<span class="flex items-center gap-1"><Spool size={18} />{item.price}</span>
 				</button>
 			</div>
 		{/if}
