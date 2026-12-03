@@ -2,7 +2,7 @@ class AdminController < ApplicationController
   class GachaponError < StandardError; end
 
   before_action :authenticate_reviewer, only: %i[budget stats users show_user update_notes projects_index update_project_notes reviews show_review submit_review sync_hours]
-  before_action :authenticate_admin, only: %i[update_role user_bonuses delete_bonus orders orders_needs_info_count show_order update_order fulfill_orders update_order_notes delete_order restore_order undo_order_preview undo_order reject_all_orders adjust_balance shop_items create_shop_item update_shop_item delete_shop_item gachapons create_gachapon update_gachapon delete_gachapon news_index create_news update_news delete_news compute_pricing compute_roll_costs unship_project user_timeline unified_duplicates site_settings update_site_setting login_allowlist login_allowlist_users add_login_allowlist delete_login_allowlist raffle_tickets item_suggestions delete_item_suggestion fetch_user_address]
+  before_action :authenticate_admin, only: %i[update_role user_bonuses delete_bonus orders orders_needs_info_count show_order update_order fulfill_orders update_order_notes delete_order restore_order undo_order_preview undo_order reject_all_orders adjust_balance shop_items create_shop_item update_shop_item delete_shop_item gachapons create_gachapon update_gachapon delete_gachapon news_index create_news update_news delete_news compute_pricing compute_roll_costs unship_project user_timeline unified_duplicates site_settings update_site_setting login_allowlist login_allowlist_users add_login_allowlist delete_login_allowlist raffle_tickets item_suggestions delete_item_suggestion fetch_user_address resync_user_orders]
   before_action :authenticate_creator, only: %i[delete_user]
 
   def site_settings
@@ -331,6 +331,29 @@ class AdminController < ApplicationController
 
     row = AccountAddressService.user_row(ActiveRecord::Base.connection, user.id)
     render_json({ address: AccountAddressService.shipping_hash(row), complete: !AccountAddressService.missing?(row) })
+  end
+
+  def resync_user_orders
+    user = User.find_by(id: params[:id].to_i)
+    return render_json({ error: "User not found" }, status: :not_found) unless user
+
+    result = AccountAddressService.resync!(user)
+    return render_json({ error: "Couldn't reach Hack Club Auth for this user. They need to log in again." }, status: :unprocessable_entity) if result == :reauth_required
+
+    conn = ActiveRecord::Base.connection
+    account = AccountAddressService.user_row(conn, user.id)
+    return render_json({ error: "Their Hack Club Auth account is missing a name, address or phone." }, status: :unprocessable_entity) if AccountAddressService.missing?(account)
+
+    address = conn.quote(AccountAddressService.shipping_json(account))
+    phone = conn.quote(account["phone"])
+    updated = conn.select_all(<<~SQL).to_a
+      UPDATE shop_orders SET shipping_address = #{address}, phone = #{phone}, updated_at = NOW()
+      WHERE user_id = #{user.id} AND is_fulfilled IS NOT TRUE
+        AND status NOT IN ('cancelled', 'deleted', 'unclaimed')
+        AND (shipping_address IS DISTINCT FROM #{address} OR phone IS DISTINCT FROM #{phone})
+      RETURNING id
+    SQL
+    render_json({ updated: updated.size })
   end
 
   def user_bonuses
@@ -780,7 +803,7 @@ class AdminController < ApplicationController
       tracking_sql = tracking ? ", tracking_number = #{conn.quote(tracking)}" : ""
       conn.execute("UPDATE shop_orders SET is_fulfilled = true, fulfilled_by_id = #{current_user.id}, fulfilled_at = NOW(), updated_at = NOW()#{tracking_sql} WHERE id IN (#{ids.join(',')})")
       main = rows.find { |r| r["id"].to_i == params[:mainOrderId].to_i } || rows.first
-      conn.execute("UPDATE shop_orders SET user_note = #{conn.quote(message)} WHERE id = #{main['id'].to_i}") if message
+      conn.execute("UPDATE shop_orders SET user_note = #{conn.quote(message.to_s)} WHERE id = #{main['id'].to_i}") if message || (params.key?(:userNote) && main["id"].to_i == params[:mainOrderId].to_i)
     end
     return render_json({ error: error }, status: :unprocessable_entity) if error
 

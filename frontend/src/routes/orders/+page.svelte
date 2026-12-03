@@ -13,6 +13,7 @@
 	import { API_URL } from '$lib/config';
 	import { getUser, requireLogin } from '$lib/auth-client';
 	import { t } from '$lib/i18n';
+	import { safeUrl } from '$lib/safeUrl';
 	import AddressSelectModal from '$lib/components/AddressSelectModal.svelte';
 
 	interface Order {
@@ -375,7 +376,16 @@
 							{#if order.trackingNumber}
 								<div class="mt-3 flex items-start gap-2 text-sm text-gray-600">
 									<Truck size={16} class="mt-0.5 shrink-0" />
-									<span class="font-bold">tracking: {order.trackingNumber}</span>
+									{#if safeUrl(order.trackingNumber)}
+										<a
+											href={safeUrl(order.trackingNumber)}
+											target="_blank"
+											rel="noopener noreferrer"
+											class="font-bold underline hover:no-underline">track your package</a
+										>
+									{:else}
+										<span class="min-w-0 font-bold break-all">tracking: {order.trackingNumber}</span>
+									{/if}
 								</div>
 							{/if}
 						</div>

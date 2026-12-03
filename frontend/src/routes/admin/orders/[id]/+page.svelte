@@ -21,6 +21,7 @@
 	import { API_URL } from '$lib/config';
 	import { showToast } from '$lib/stores';
 	import { t } from '$lib/i18n';
+	import { safeUrl } from '$lib/safeUrl';
 	import FulfillFewModal from '$lib/components/admin/FulfillFewModal.svelte';
 	import LetterButton from '$lib/components/admin/LetterButton.svelte';
 	import {
@@ -219,9 +220,19 @@
 		}
 	}
 
+	function noteToSend(): string | undefined {
+		if (!order) return undefined;
+		const note = userNoteInput.trim();
+		if (isOpen(order)) return note;
+		return note && note !== (order.userNote ?? '').trim() ? note : undefined;
+	}
+
 	function fulfillAll() {
 		if (!order) return;
-		fulfillBatch([...(isOpen(order) ? [order.id] : []), ...sameAddressOthers.map((o) => o.id)]);
+		fulfillBatch(
+			[...(isOpen(order) ? [order.id] : []), ...sameAddressOthers.map((o) => o.id)],
+			noteToSend()
+		);
 	}
 
 	async function fulfillBatch(batch: number[], message?: string) {
@@ -247,7 +258,7 @@
 				order.fulfilledAt = new Date().toISOString();
 				order.fulfilledByUsername = data.fulfilledByUsername ?? null;
 				if (tracking) order.trackingNumber = tracking;
-				if (message) {
+				if (message !== undefined) {
 					order.userNote = message;
 					userNoteInput = message;
 				}
@@ -299,6 +310,7 @@
 			const patchBody: Record<string, unknown> = { isFulfilled: !order.isFulfilled };
 			if (!order.isFulfilled) {
 				patchBody.trackingNumber = trackingInput.trim() || null;
+				patchBody.userNote = userNoteInput.trim();
 			}
 			const response = await fetch(`${API_URL}/admin/orders/${order.id}`, {
 				method: 'PATCH',
@@ -312,7 +324,10 @@
 				order.isFulfilled = !wasFulfilled;
 				order.fulfilledAt = data.fulfilledAt ?? null;
 				order.fulfilledByUsername = data.fulfilledByUsername ?? null;
-				if (!wasFulfilled) order.trackingNumber = trackingInput.trim() || null;
+				if (!wasFulfilled) {
+					order.trackingNumber = trackingInput.trim() || null;
+					order.userNote = data.userNote ?? '';
+				}
 				showToast(
 					wasFulfilled ? 'order marked as unfulfilled' : 'order marked as fulfilled',
 					'success'
@@ -734,7 +749,7 @@
 
 							<div class="mt-2 rounded-xl border-2 border-gray-300 bg-white p-4">
 								<p class="mb-2 text-xs font-bold text-gray-500 uppercase">
-									note to user (sent via slack dm once fulfilled)
+									note to user (saved and sent via slack dm when you fulfill)
 								</p>
 								{#if order.slackId}
 									<textarea
@@ -762,7 +777,8 @@
 							{#if !order.isFulfilled && !isInactive}
 								<input
 									type="text"
-									placeholder="tracking # (optional)"
+									inputmode="url"
+									placeholder="tracking link (optional)"
 									bind:value={trackingInput}
 									class="w-full rounded-lg border-2 border-black px-3 py-2 text-sm font-bold transition-all duration-200 placeholder:text-gray-400 focus:border-dashed focus:outline-none"
 								/>
@@ -773,6 +789,15 @@
 										{#if order.trackingNumber.startsWith('ltr!')}
 											<a
 												href="https://mail.hackclub.com/back_office/letters/{order.trackingNumber}"
+												target="_blank"
+												rel="noopener noreferrer"
+												class="text-blue-600 hover:underline"
+											>
+												{order.trackingNumber}
+											</a>
+										{:else if safeUrl(order.trackingNumber)}
+											<a
+												href={safeUrl(order.trackingNumber)}
 												target="_blank"
 												rel="noopener noreferrer"
 												class="text-blue-600 hover:underline"
@@ -850,9 +875,9 @@
 				class="rounded-3xl border-4 border-black bg-white p-4 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] lg:sticky lg:top-24"
 			>
 				<h2 class="mb-1 text-lg font-bold">other orders from @{order.username}</h2>
-				<p class="mb-3 text-xs text-gray-500">
+				<p class="mb-3 text-xs break-words text-gray-500">
 					{openCount} unfulfilled in total, including this one{trackingInput.trim()
-						? `. fulfilling uses tracking # ${trackingInput.trim()}`
+						? `. fulfilling uses tracking link ${trackingInput.trim()}`
 						: ''}
 				</p>
 				{#if differentAddressOthers.length > 0}
@@ -957,7 +982,7 @@
 		options={fulfillOptions}
 		username={order.username}
 		hasSlack={!!order.slackId}
-		savedMessage={isOpen(order) && !order.hq ? userNoteInput : ''}
+		savedMessage={noteToSend() ?? ''}
 		loading={bulkLoading}
 		bind:tracking={trackingInput}
 		onconfirm={fulfillBatch}

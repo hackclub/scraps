@@ -23,6 +23,7 @@
 	import { t } from '$lib/i18n';
 	import { parseShippingAddress, type ShippingAddress } from '$lib/address';
 	import { downloadLetterLabels } from '$lib/letterLabels';
+	import ResyncAddressesButton from './ResyncAddressesButton.svelte';
 
 	let { hq = false }: { hq?: boolean } = $props();
 
@@ -68,6 +69,7 @@
 
 	let user = $state<User | null>(null);
 	let orders = $state<Order[]>([]);
+	let peopleWithOpenOrders = $state<{ id: number; username: string }[]>([]);
 	let loading = $state(true);
 	let filter = $state<'all' | 'pending' | 'fulfilled' | 'cancelled'>('pending');
 	let searchQuery = $state('');
@@ -168,7 +170,7 @@
 			['order type', (o) => o.orderType],
 			['status', (o) => o.status],
 			['ordered at', (o) => o.createdAt],
-			['tracking number', (o) => o.trackingNumber],
+			['tracking link', (o) => o.trackingNumber],
 			['order notes', (o) => o.notes],
 			['internal notes', (o) => o.internalNotes],
 			['note to user', (o) => o.userNote]
@@ -430,6 +432,13 @@
 			if (response.ok) {
 				const all: Order[] = await response.json();
 				orders = all.filter((o) => o.hq === hq);
+				peopleWithOpenOrders = [
+					...new Map(
+						all
+							.filter((o) => !o.isFulfilled && !isInactive(o))
+							.map((o) => [o.userId, { id: o.userId, username: o.username }])
+					).values()
+				];
 			} else {
 				showToast('failed to load orders', 'error');
 			}
@@ -505,6 +514,7 @@
 		</div>
 		{#if !selecting}
 			<div class="flex flex-wrap justify-end gap-2">
+				<ResyncAddressesButton people={peopleWithOpenOrders} ondone={fetchOrders} />
 				{#if hq}
 					<button
 						onclick={exportAllPending}

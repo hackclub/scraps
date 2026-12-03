@@ -1,4 +1,4 @@
-import type { ShippingAddress } from '$lib/address';
+import { countryName, type ShippingAddress } from '$lib/address';
 
 export type LetterAddress = { [K in keyof ShippingAddress]: ShippingAddress[K] | null };
 
@@ -35,17 +35,6 @@ async function loadArt(): Promise<LetterArt> {
 		loadImage('/images/letter/logo.png')
 	]);
 	return { scrappy, logo };
-}
-
-function countryName(country: string | null): string {
-	const value = (country ?? '').trim();
-	if (!/^[a-z]{2}$/i.test(value)) return value.toUpperCase();
-	try {
-		const name = new Intl.DisplayNames(['en'], { type: 'region' }).of(value.toUpperCase());
-		return (name ?? value).toUpperCase();
-	} catch {
-		return value.toUpperCase();
-	}
 }
 
 export function recipientLines(a: LetterAddress): string[] {

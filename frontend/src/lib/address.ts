@@ -24,9 +24,30 @@ export function parseShippingAddress(raw: string | null): ShippingAddress | null
 	}
 }
 
+export function countryName(country: string | null | undefined): string {
+	const value = (country ?? '').trim();
+	if (!/^[a-z]{2}$/i.test(value)) return value.toUpperCase();
+	try {
+		const name = new Intl.DisplayNames(['en'], { type: 'region' }).of(value.toUpperCase());
+		return (name ?? value).toUpperCase();
+	} catch {
+		return value.toUpperCase();
+	}
+}
+
+const COUNTRY_ALIASES: Record<string, string> = {
+	USA: 'UNITED STATES',
+	'UNITED STATES OF AMERICA': 'UNITED STATES'
+};
+
+function countryKey(country: string | null | undefined): string {
+	const name = countryName(country);
+	return (COUNTRY_ALIASES[name] ?? name).toLowerCase();
+}
+
 export function addressKey(a: Partial<AddressLines> | null): string {
 	if (!a) return '';
-	return [a.address1, a.address2, a.city, a.state, a.postalCode, a.country]
+	return [a.address1, a.address2, a.city, a.state, a.postalCode, countryKey(a.country)]
 		.map((v) => (v ?? '').trim().toLowerCase())
 		.join('|');
 }

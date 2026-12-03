@@ -130,14 +130,16 @@
 			{/each}
 		</ul>
 		<label for="fulfill-few-tracking" class="mb-1 block text-sm font-bold"
-			>tracking number (optional)</label
+			>tracking link (optional)</label
 		>
 		<input
 			id="fulfill-few-tracking"
 			type="text"
+			inputmode="url"
+			placeholder="https://..."
 			bind:value={tracking}
 			disabled={loading}
-			class="mb-3 w-full rounded-lg border-2 border-black px-3 py-2 text-sm font-bold focus:border-dashed focus:outline-none"
+			class="mb-3 w-full rounded-lg border-2 border-black px-3 py-2 text-sm font-bold placeholder:text-gray-400 focus:border-dashed focus:outline-none"
 		/>
 		<label for="fulfill-few-message" class="mb-1 block text-sm font-bold"
 			>message to @{username} (optional)</label
