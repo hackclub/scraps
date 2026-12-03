@@ -280,6 +280,8 @@
 							</div>
 						{:else}
 							<img
+								loading="lazy"
+								decoding="async"
 								src={order.itemImage}
 								alt={order.itemName}
 								class="h-20 w-20 shrink-0 rounded-lg border-2 border-black bg-gray-50 object-contain"
@@ -326,7 +328,11 @@
 
 							{#if canChooseSize(order)}
 								<div class="mt-3">
-									<p class="mb-1 text-sm font-bold {order.size ? 'text-gray-500' : 'text-yellow-600'}">
+									<p
+										class="mb-1 text-sm font-bold {order.size
+											? 'text-gray-500'
+											: 'text-yellow-600'}"
+									>
 										{order.size ? 'change size' : 'pick your size so we can ship it'}
 									</p>
 									<div class="flex flex-wrap gap-2">
@@ -384,7 +390,8 @@
 											class="font-bold underline hover:no-underline">track your package</a
 										>
 									{:else}
-										<span class="min-w-0 font-bold break-all">tracking: {order.trackingNumber}</span>
+										<span class="min-w-0 font-bold break-all">tracking: {order.trackingNumber}</span
+										>
 									{/if}
 								</div>
 							{/if}

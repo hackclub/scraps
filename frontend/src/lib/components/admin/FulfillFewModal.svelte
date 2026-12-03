@@ -105,6 +105,8 @@
 							class="h-5 w-5 shrink-0 cursor-pointer"
 						/>
 						<img
+							loading="lazy"
+							decoding="async"
 							src={o.itemImage}
 							alt=""
 							class="h-10 w-10 shrink-0 rounded-lg border-2 border-black object-cover"
@@ -165,7 +167,8 @@
 				cancel
 			</button>
 			<button
-				onclick={() => onconfirm(pickedIds, message.trim() || savedMessage ? message.trim() : undefined)}
+				onclick={() =>
+					onconfirm(pickedIds, message.trim() || savedMessage ? message.trim() : undefined)}
 				disabled={loading || pickedIds.length === 0}
 				class="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-4 border-black bg-green-500 px-4 py-2 font-bold text-white transition-all duration-200 hover:border-dashed hover:bg-green-600 disabled:cursor-not-allowed disabled:opacity-50"
 			>

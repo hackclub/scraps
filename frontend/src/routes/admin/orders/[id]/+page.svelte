@@ -690,29 +690,31 @@
 								</button>
 							</div>
 
-							<div class="mt-2 rounded-xl border-2 border-gray-300 bg-white p-4">
-								<p class="mb-2 text-xs font-bold text-gray-500 uppercase">
-									note to user (saved and sent via slack dm when you fulfill)
-								</p>
-								{#if order.slackId}
-									<textarea
-										bind:value={userNoteInput}
-										placeholder="e.g. sorry for the wait! sizing ran small so we bumped you up a size"
-										rows="2"
-										class="w-full rounded-lg border-2 border-black px-3 py-2 text-sm transition-all duration-200 placeholder:text-gray-400 focus:border-dashed focus:outline-none"
-									></textarea>
-									<button
-										onclick={saveUserNote}
-										disabled={userNoteLoading}
-										class="mt-2 flex cursor-pointer items-center gap-1 rounded-full border-2 border-black px-3 py-1 text-xs font-bold transition-all duration-200 hover:border-dashed disabled:cursor-not-allowed disabled:opacity-50"
-									>
-										<Mail size={12} />
-										{userNoteLoading ? 'saving...' : 'save note'}
-									</button>
-								{:else}
-									<p class="text-xs text-gray-400">no slack account linked for this user</p>
-								{/if}
-							</div>
+							{#if !order.hq || order.userNote}
+								<div class="mt-2 rounded-xl border-2 border-gray-300 bg-white p-4">
+									<p class="mb-2 text-xs font-bold text-gray-500 uppercase">
+										note to user (saved and sent via slack dm when you fulfill)
+									</p>
+									{#if order.slackId}
+										<textarea
+											bind:value={userNoteInput}
+											placeholder="e.g. sorry for the wait! sizing ran small so we bumped you up a size"
+											rows="2"
+											class="w-full rounded-lg border-2 border-black px-3 py-2 text-sm transition-all duration-200 placeholder:text-gray-400 focus:border-dashed focus:outline-none"
+										></textarea>
+										<button
+											onclick={saveUserNote}
+											disabled={userNoteLoading}
+											class="mt-2 flex cursor-pointer items-center gap-1 rounded-full border-2 border-black px-3 py-1 text-xs font-bold transition-all duration-200 hover:border-dashed disabled:cursor-not-allowed disabled:opacity-50"
+										>
+											<Mail size={12} />
+											{userNoteLoading ? 'saving...' : 'save note'}
+										</button>
+									{:else}
+										<p class="text-xs text-gray-400">no slack account linked for this user</p>
+									{/if}
+								</div>
+							{/if}
 						</div>
 
 						<!-- Actions -->
@@ -864,6 +866,8 @@
 							>
 								<div class="flex items-center gap-2">
 									<img
+										loading="lazy"
+										decoding="async"
 										src={other.itemImage}
 										alt={other.itemName}
 										class="h-10 w-10 shrink-0 rounded-lg border-2 border-black object-cover"

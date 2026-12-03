@@ -12,8 +12,7 @@
 	let dailyRevealed = $state(true);
 	let probabilityItems = $derived(
 		$shopItemsStore.filter(
-			(item) =>
-				item.baseProbability > 0 && (myShopIds.has(item.id) || item.userBoostPercent > 0)
+			(item) => item.baseProbability > 0 && (myShopIds.has(item.id) || item.userBoostPercent > 0)
 		)
 	);
 	let upgrading = $state<number | null>(null);
@@ -214,6 +213,8 @@
 						<div class="flex flex-1 items-start gap-4">
 							{#if item.image}
 								<img
+									loading="lazy"
+									decoding="async"
 									src={item.image}
 									alt={item.name}
 									class="h-12 w-12 shrink-0 rounded-lg border-2 border-black object-cover sm:h-16 sm:w-16 {soldOut

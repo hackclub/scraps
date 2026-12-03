@@ -505,7 +505,7 @@
 			requireLogin();
 			return;
 		}
-		if ((user.role !== 'admin' && user.role !== 'creator')) {
+		if (user.role !== 'admin' && user.role !== 'creator') {
 			goto('/dashboard');
 			return;
 		}
@@ -1014,6 +1014,8 @@
 				>
 					<div class="flex items-center gap-4">
 						<img
+							loading="lazy"
+							decoding="async"
 							src={item.image}
 							alt={item.name}
 							class="h-20 w-20 shrink-0 rounded-lg border-2 border-black object-cover"
@@ -1090,7 +1092,9 @@
 						<div class="flex shrink-0 gap-2">
 							<button
 								onclick={() => toggleHidden(item)}
-								title={item.hidden ? 'private - click to make public' : 'public - click to make private'}
+								title={item.hidden
+									? 'private - click to make public'
+									: 'public - click to make private'}
 								class="cursor-pointer rounded-lg border-4 p-2 transition-all duration-200 hover:border-dashed {item.hidden
 									? 'border-gray-400 text-gray-400'
 									: 'border-black'}"
@@ -1205,7 +1209,13 @@
 			{#each gachapons as g (g.id)}
 				<div class="overflow-hidden rounded-2xl border-4 border-black">
 					{#if g.image}
-						<img src={g.image} alt={g.name} class="h-32 w-full object-cover" />
+						<img
+							loading="lazy"
+							decoding="async"
+							src={g.image}
+							alt={g.name}
+							class="h-32 w-full object-cover"
+						/>
 					{:else}
 						<div class="flex h-32 w-full items-center justify-center bg-gray-100">
 							<PackageOpen size={32} class="text-gray-300" />
@@ -1542,7 +1552,8 @@
 							<span class="text-sm">
 								<span class="font-bold">gachapon only</span>
 								<span class="block text-xs text-gray-500">
-									hide from the normal shop (daily picks, rolls, keep-forever): only winnable from a gachapon it's added to
+									hide from the normal shop (daily picks, rolls, keep-forever): only winnable from a
+									gachapon it's added to
 								</span>
 							</span>
 						</label>
@@ -1557,7 +1568,8 @@
 							<span class="text-sm">
 								<span class="font-bold">consolation prize</span>
 								<span class="block text-xs text-gray-500">
-									hide from the shop: when someone loses a roll they get a consolation roll that lands on a random in-stock item of this class (set stock per item, -1 = unlimited)
+									hide from the shop: when someone loses a roll they get a consolation roll that
+									lands on a random in-stock item of this class (set stock per item, -1 = unlimited)
 								</span>
 							</span>
 						</label>
@@ -1648,7 +1660,8 @@
 				</div>
 
 				<div>
-					<label for="boostAmount" class="mb-1 block text-sm font-bold">boost per upgrade (%)</label>
+					<label for="boostAmount" class="mb-1 block text-sm font-bold">boost per upgrade (%)</label
+					>
 					<input
 						id="boostAmount"
 						type="number"

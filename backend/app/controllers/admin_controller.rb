@@ -628,7 +628,7 @@ class AdminController < ApplicationController
              so.notes, so.internal_notes, so.user_note, so.tracking_number, so.is_fulfilled, so.shipping_address, so.phone, so.created_at, so.size,
              so.fulfilled_at, so.fulfilled_by_id, fu.username AS fulfilled_by_username,
              si.id AS item_id, si.name AS item_name, si.image AS item_image, si.hq AS item_hq,
-             u.id AS user_id, u.username, u.avatar AS user_avatar, u.slack_id, u.email AS user_email,
+             u.id AS user_id, u.username, u.avatar AS user_avatar, u.slack_id, u.email AS user_email, u.hackatime_banned,
              u.first_name AS acct_first_name, u.legal_first_name AS acct_legal_first_name, u.legal_last_name AS acct_legal_last_name,
              u.phone AS acct_phone, u.address_line1 AS acct_address_line1, u.address_line2 AS acct_address_line2,
              u.address_city AS acct_address_city, u.address_state AS acct_address_state,
@@ -642,26 +642,8 @@ class AdminController < ApplicationController
     SQL
     rows = rows.reject { |r| r["status"] == "unclaimed" } unless status_filter == "unclaimed"
 
-    emails = rows.map { |r| r["user_email"] }.compact.uniq
-    ban_map = Concurrent::Hash.new
-    slack_map = rows.each_with_object({}) { |r, h| h[r["user_email"]] = r["slack_id"] if r["user_email"] }
-    queue = Queue.new
-    emails.each { |email| queue << email }
-    Array.new([emails.size, 16].min) do
-      Thread.new do
-        while (email = (queue.pop(true) rescue nil))
-          begin
-            ht = HackatimeService.get_user(email, slack_map[email])
-            ban_map[email] = ht&.dig(:banned) || false
-          rescue StandardError
-            ban_map[email] = false
-          end
-        end
-      end
-    end.each(&:join)
-
     render_json(rows.map { |r|
-      { id: r["id"].to_i, quantity: r["quantity"].to_i, price_per_item: r["price_per_item"].to_i, total_price: r["total_price"].to_i, status: r["status"], order_type: r["order_type"], size: r["size"], notes: r["notes"], internal_notes: r["internal_notes"], user_note: r["user_note"], tracking_number: r["tracking_number"], is_fulfilled: r["is_fulfilled"], fulfilled_at: r["fulfilled_at"], fulfilled_by_id: r["fulfilled_by_id"]&.to_i, fulfilled_by_username: r["fulfilled_by_username"], shipping_address: r["shipping_address"], phone: r["phone"], created_at: r["created_at"], item_id: r["item_id"].to_i, item_name: r["item_name"], item_image: r["item_image"], hq: r["item_hq"], user_id: r["user_id"].to_i, username: r["username"], user_avatar: r["user_avatar"], slack_id: r["slack_id"], email: r["user_email"], hackatime_banned: ban_map[r["user_email"]] || false,
+      { id: r["id"].to_i, quantity: r["quantity"].to_i, price_per_item: r["price_per_item"].to_i, total_price: r["total_price"].to_i, status: r["status"], order_type: r["order_type"], size: r["size"], notes: r["notes"], internal_notes: r["internal_notes"], user_note: r["user_note"], tracking_number: r["tracking_number"], is_fulfilled: r["is_fulfilled"], fulfilled_at: r["fulfilled_at"], fulfilled_by_id: r["fulfilled_by_id"]&.to_i, fulfilled_by_username: r["fulfilled_by_username"], shipping_address: r["shipping_address"], phone: r["phone"], created_at: r["created_at"], item_id: r["item_id"].to_i, item_name: r["item_name"], item_image: r["item_image"], hq: r["item_hq"], user_id: r["user_id"].to_i, username: r["username"], user_avatar: r["user_avatar"], slack_id: r["slack_id"], email: r["user_email"], hackatime_banned: r["hackatime_banned"],
         current_address: AccountAddressService.shipping_hash(r.select { |k, _| k.start_with?("acct_") }.transform_keys { |k| k.delete_prefix("acct_") }) }
     })
   end
@@ -673,7 +655,7 @@ class AdminController < ApplicationController
              so.notes, so.internal_notes, so.user_note, so.tracking_number, so.is_fulfilled, so.shipping_address, so.phone, so.created_at, so.size,
              so.fulfilled_at, so.fulfilled_by_id, fu.username AS fulfilled_by_username,
              si.id AS item_id, si.name AS item_name, si.image AS item_image, si.hq AS item_hq,
-             u.id AS user_id, u.username, u.avatar AS user_avatar, u.slack_id, u.email AS user_email
+             u.id AS user_id, u.username, u.avatar AS user_avatar, u.slack_id, u.email AS user_email, u.hackatime_banned
       FROM shop_orders so
       INNER JOIN shop_items si ON si.id = so.shop_item_id
       INNER JOIN users u ON u.id = so.user_id
@@ -681,14 +663,6 @@ class AdminController < ApplicationController
       WHERE so.id = #{params[:id].to_i}
     SQL
     return render_json({ error: "Not found" }, status: :not_found) unless r
-
-    hackatime_banned = false
-    begin
-      ht = HackatimeService.get_user(r["user_email"], r["slack_id"])
-      hackatime_banned = ht&.dig(:banned) || false
-    rescue StandardError
-      hackatime_banned = false
-    end
 
     other_orders = conn.select_all(<<~SQL).to_a
       SELECT so.id, so.quantity, so.total_price, so.status, so.order_type, so.size, so.is_fulfilled,
@@ -709,7 +683,7 @@ class AdminController < ApplicationController
       status: r["status"], order_type: r["order_type"], size: r["size"], notes: r["notes"], internal_notes: r["internal_notes"], user_note: r["user_note"],
       tracking_number: r["tracking_number"], is_fulfilled: r["is_fulfilled"], fulfilled_at: r["fulfilled_at"], fulfilled_by_id: r["fulfilled_by_id"]&.to_i, fulfilled_by_username: r["fulfilled_by_username"], shipping_address: r["shipping_address"], phone: r["phone"],
       created_at: r["created_at"], item_id: r["item_id"].to_i, item_name: r["item_name"], item_image: r["item_image"], hq: r["item_hq"],
-      user_id: r["user_id"].to_i, username: r["username"], user_avatar: r["user_avatar"], slack_id: r["slack_id"], email: r["user_email"], hackatime_banned: hackatime_banned,
+      user_id: r["user_id"].to_i, username: r["username"], user_avatar: r["user_avatar"], slack_id: r["slack_id"], email: r["user_email"], hackatime_banned: r["hackatime_banned"],
       current_address: AccountAddressService.shipping_hash(AccountAddressService.user_row(conn, r["user_id"]))
     })
   end

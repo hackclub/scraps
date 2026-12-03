@@ -339,6 +339,10 @@
 		[...new Map(orders.map((o) => [o.itemName, o.itemName])).values()].sort()
 	);
 
+	function lettersOnly(text: string) {
+		return text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+	}
+
 	function isInactive(o: Order) {
 		return o.status === 'cancelled' || o.status === 'deleted';
 	}
@@ -376,8 +380,10 @@
 
 		if (searchQuery.trim()) {
 			const q = searchQuery.trim().toLowerCase();
+			const itemQuery = lettersOnly(q);
 			result = result.filter((o) => {
 				if (String(o.id).includes(q)) return true;
+				if (itemQuery && lettersOnly(o.itemName).includes(itemQuery)) return true;
 				if (o.username.toLowerCase().includes(q)) return true;
 				if (o.slackId && o.slackId.toLowerCase().includes(q)) return true;
 				const addr = parseShippingAddress(o.shippingAddress);
@@ -631,7 +637,7 @@
 				<Search size={18} class="absolute top-1/2 left-4 -translate-y-1/2 text-gray-400" />
 				<input
 					type="text"
-					placeholder="search by order #, name, or slack id..."
+					placeholder="search by item, order #, name, or slack id..."
 					bind:value={searchQuery}
 					class="w-full rounded-full border-4 border-black py-2 pr-4 pl-10 font-bold transition-all duration-200 placeholder:text-gray-400 focus:border-dashed focus:ring-0 focus:outline-none"
 				/>
@@ -721,6 +727,8 @@
 						{/if}
 					{/if}
 					<img
+						loading="lazy"
+						decoding="async"
 						src={order.itemImage}
 						alt={order.itemName}
 						class="h-14 w-14 shrink-0 rounded-lg border-2 border-black object-cover"

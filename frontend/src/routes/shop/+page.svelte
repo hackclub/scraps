@@ -511,6 +511,8 @@
 							>
 								<div class="relative">
 									<img
+										loading="lazy"
+										decoding="async"
 										src={item.image}
 										alt={item.name}
 										class="mb-1 h-14 w-full object-contain sm:h-20"
@@ -595,7 +597,13 @@
 							class="w-full cursor-pointer p-4 text-left hover:opacity-90"
 						>
 							<div class="relative">
-								<img src={item.image} alt={item.name} class="mb-4 h-32 w-full object-contain" />
+								<img
+									loading="lazy"
+									decoding="async"
+									src={item.image}
+									alt={item.name}
+									class="mb-4 h-32 w-full object-contain"
+								/>
 								<span
 									class="absolute top-0 right-0 rounded-full bg-black px-2 py-1 text-xs font-bold text-white"
 								>
@@ -651,6 +659,8 @@
 						<div class="mb-4 flex h-48 w-full items-center justify-center rounded-xl bg-gray-50">
 							{#if gachapon.image}
 								<img
+									loading="lazy"
+									decoding="async"
 									src={gachapon.image}
 									alt={gachapon.name}
 									class="h-full w-full object-contain"
