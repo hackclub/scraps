@@ -28,6 +28,61 @@ module RaffleService
       { tickets: tickets, placed: placed, totals: totals, open_weeks: (1..WEEKS).select { |w| open?(w) } }
     end
 
+    def drawn_weeks
+      (1..WEEKS).select { |w| Time.current >= draw_at(w) }
+    end
+
+    def admin_summary(user_id)
+      uid = user_id.to_i
+      earned = conn.select_value("SELECT raffle_tickets FROM users WHERE id = #{uid}").to_i
+      rows = conn.select_all("SELECT week, tickets FROM raffle_entries WHERE user_id = #{uid} AND tickets > 0").to_a
+      drawn = drawn_weeks
+      used = rows.select { |r| drawn.include?(r["week"].to_i) }.sum { |r| r["tickets"].to_i }
+      placed = rows.reject { |r| drawn.include?(r["week"].to_i) }.sum { |r| r["tickets"].to_i }
+      adjustments = conn.select_all(<<~SQL).to_a
+        SELECT a.id, a.amount, a.reason, a.created_at, u.username AS given_by_username
+        FROM raffle_ticket_adjustments a
+        LEFT JOIN users u ON u.id = a.given_by
+        WHERE a.user_id = #{uid}
+        ORDER BY a.created_at DESC, a.id DESC
+      SQL
+      
+      {
+        earned: earned,
+        used_past_weeks: used,
+        placed_open_weeks: placed,
+        current: earned - used,
+        unplaced: earned - used - placed,
+        adjustments: adjustments.map do |a|
+          { id: a["id"].to_i, amount: a["amount"].to_i, reason: a["reason"], given_by: a["given_by_username"], created_at: a["created_at"] }
+        end
+      }
+    end
+
+    def admin_adjust(user_id, amount, reason, given_by)
+      uid = user_id.to_i
+      amount = Integer(amount.to_s, exception: false)
+      reason = reason.to_s.strip
+      raise EntryError, "Amount must be a non-zero whole number" if amount.nil? || amount.zero?
+      raise EntryError, "Internal reason is required" if reason.length < 3
+      raise EntryError, "Internal reason is too long (max 500 characters)" if reason.length > 500
+
+      ActiveRecord::Base.transaction do
+        earned = conn.select_value("SELECT raffle_tickets FROM users WHERE id = #{uid} FOR UPDATE")
+        raise EntryError, "User not found" if earned.nil?
+        placed = conn.select_value("SELECT COALESCE(SUM(tickets), 0) FROM raffle_entries WHERE user_id = #{uid}").to_i
+        if earned.to_i + amount < placed
+          raise EntryError, "Can't remove that many: #{placed} ticket(s) are already used or placed, so at most #{earned.to_i - placed} can be removed"
+        end
+        conn.execute("UPDATE users SET raffle_tickets = raffle_tickets + #{amount} WHERE id = #{uid}")
+        conn.execute(<<~SQL)
+          INSERT INTO raffle_ticket_adjustments (user_id, amount, reason, given_by, created_at)
+          VALUES (#{uid}, #{amount}, #{conn.quote(reason)}, #{given_by.to_i}, NOW())
+        SQL
+      end
+      admin_summary(uid)
+    end
+
     def set(user, week, count)
       week = Integer(week.to_s, exception: false)
       count = Integer(count.to_s, exception: false)

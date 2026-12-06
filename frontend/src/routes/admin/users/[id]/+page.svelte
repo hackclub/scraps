@@ -21,7 +21,8 @@
 		MessageCircle,
 		XCircle,
 		Scale,
-		MapPin
+		MapPin,
+		Ticket
 	} from '@lucide/svelte';
 	import { getUser } from '$lib/auth-client';
 	import { API_URL } from '$lib/config';
@@ -109,6 +110,21 @@
 		items: { id: number; name: string; image: string | null; count: number }[];
 	}
 
+	interface RaffleSummary {
+		earned: number;
+		usedPastWeeks: number;
+		placedOpenWeeks: number;
+		current: number;
+		unplaced: number;
+		adjustments: {
+			id: number;
+			amount: number;
+			reason: string;
+			givenBy: string | null;
+			createdAt: string;
+		}[];
+	}
+
 	interface Order {
 		id: number;
 		isFulfilled: boolean;
@@ -173,6 +189,10 @@
 	let projects = $state<Project[]>([]);
 	let stats = $state<UserStats | null>(null);
 	let retainedShop = $state<RetainedShop | null>(null);
+	let raffle = $state<RaffleSummary | null>(null);
+	let ticketAmount = $state<number | null>(null);
+	let ticketReason = $state('');
+	let ticketError = $state<string | null>(null);
 	let hackatimeTrustLevel = $state<TrustLevel | null>(null);
 	let hackatimeBanned = $state(false);
 	let hackatimeUserId = $state<number | null>(null);
@@ -332,6 +352,7 @@
 				projects = result.projects || [];
 				stats = result.stats;
 				retainedShop = result.retainedShop || null;
+				raffle = result.raffle || null;
 				orders = result.orders || [];
 				hackatimeTrustLevel = result.hackatimeTrustLevel ?? null;
 				hackatimeBanned = result.hackatimeBanned || false;
@@ -346,11 +367,37 @@
 		}
 	});
 
+	async function saveTickets(userId: number) {
+		if (!ticketAmount) return true;
+		ticketError = null;
+		const res = await fetch(`${API_URL}/admin/users/${userId}/raffle-tickets`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			credentials: 'include',
+			body: JSON.stringify({ amount: ticketAmount, reason: ticketReason.trim() })
+		});
+		const result = await res.json().catch(() => ({}));
+		if (!res.ok || result.error) {
+			ticketError = result.error || 'Failed to change tickets';
+			return false;
+		}
+		raffle = result;
+		ticketAmount = null;
+		ticketReason = '';
+		return true;
+	}
+
 	async function saveChanges() {
 		if (!targetUser) return;
+		if (ticketAmount && ticketReason.trim().length < 3) {
+			ticketError = 'Add an internal reason for the ticket change';
+			return;
+		}
 		saving = true;
 
 		try {
+			if (!(await saveTickets(targetUser.id))) return;
+
 			await fetch(`${API_URL}/admin/users/${targetUser.id}/notes`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json' },
@@ -719,6 +766,15 @@
 							<Spool size={20} />
 							<span class="text-2xl font-bold">{targetUser.scraps}</span>
 							<span class="text-xs text-gray-500">{$t.common.scraps}</span>
+							{#if raffle}
+								<Ticket size={20} class="ml-2" />
+								<span
+									class="text-2xl font-bold"
+									title="{raffle.earned} earned − {raffle.usedPastWeeks} used in past weeks"
+									>{raffle.current}</span
+								>
+								<span class="text-xs text-gray-500">tickets</span>
+							{/if}
 						</div>
 					</div>
 				</div>
@@ -880,6 +936,56 @@
 										<AlertTriangle size={12} />
 										banning will redirect this user to fraud.hackclub.com on login
 									</p>
+								{/if}
+							</div>
+						{/if}
+
+						{#if raffle}
+							<div>
+								<p class="mb-1 flex items-center gap-1.5 text-sm font-bold">
+									<Ticket size={14} /> raffle tickets: {raffle.current}
+								</p>
+								<p class="mb-2 text-xs text-gray-500">
+									{raffle.earned} earned − {raffle.usedPastWeeks} used in past weeks.
+									{raffle.placedOpenWeeks} placed in open weeks, {raffle.unplaced} not placed.
+								</p>
+								<input
+									type="number"
+									step="1"
+									bind:value={ticketAmount}
+									placeholder="add or remove, e.g. 3 or -2"
+									class="mb-2 w-full rounded-lg border-2 border-black bg-white px-4 py-2 focus:border-dashed focus:outline-none"
+								/>
+								{#if ticketAmount}
+									<textarea
+										bind:value={ticketReason}
+										rows="2"
+										placeholder="reason (internal only, the user never sees it)"
+										class="w-full resize-none rounded-lg border-2 border-black bg-white px-4 py-2 focus:border-dashed focus:outline-none"
+									></textarea>
+									<p class="text-xs text-gray-500">
+										new total: {raffle.current + ticketAmount}
+									</p>
+								{/if}
+								{#if ticketError}
+									<p class="mt-1 text-xs text-red-600">{ticketError}</p>
+								{/if}
+								{#if raffle.adjustments.length > 0}
+									<ul class="mt-2 max-h-40 divide-y divide-gray-200 overflow-y-auto text-xs">
+										{#each raffle.adjustments as adj (adj.id)}
+											<li class="py-1">
+												<span class="font-bold {adj.amount > 0 ? 'text-green-600' : 'text-red-600'}"
+													>{adj.amount > 0 ? '+' : ''}{adj.amount}</span
+												>
+												{adj.reason}
+												<span class="text-gray-400"
+													>{adj.givenBy ? `@${adj.givenBy} · ` : ''}{new Date(
+														adj.createdAt
+													).toLocaleDateString()}</span
+												>
+											</li>
+										{/each}
+									</ul>
 								{/if}
 							</div>
 						{/if}
