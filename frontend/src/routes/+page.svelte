@@ -167,8 +167,11 @@
 </script>
 
 <!-- Hero Section -->
-<div id="home" class="flex h-dvh w-full flex-col overflow-hidden">
-	<div class="flex h-full w-full items-center justify-center md:absolute md:inset-0 md:h-full">
+<div
+	id="home"
+	class="flex min-h-dvh w-full flex-col justify-center gap-2 overflow-hidden pt-20 pb-8 md:h-dvh md:min-h-0 md:p-0"
+>
+	<div class="flex w-full items-center justify-center px-6 md:absolute md:inset-0 md:h-full md:px-0">
 		<img
 			src="/hero.png"
 			alt="Dino throwing paper"
@@ -216,8 +219,8 @@
 </div>
 
 <!-- Scraps Section -->
-<div id="scraps" class="flex min-h-dvh flex-col overflow-hidden">
-	<div class="px-6 pt-24 pb-8 md:px-12">
+<div id="scraps" class="flex flex-col overflow-hidden md:min-h-dvh">
+	<div class="px-6 pt-12 pb-8 md:px-12 md:pt-24">
 		<div class="mx-auto max-w-3xl">
 			<div class="flex items-center gap-3">
 				<h2 class="mb-2 text-4xl font-bold md:text-6xl">{$t.nav.scraps}</h2>
@@ -300,7 +303,7 @@
 </div>
 
 <!-- About Section -->
-<div id="about" class="mx-auto min-h-dvh max-w-3xl px-6 pt-24 pb-24 md:px-12">
+<div id="about" class="mx-auto max-w-3xl px-6 pt-12 pb-24 md:min-h-dvh md:px-12 md:pt-24">
 	<h2 class="mb-8 text-4xl font-bold md:text-6xl">{$t.landing.aboutScraps}</h2>
 
 	<div class="prose prose-lg">

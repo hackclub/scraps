@@ -41,6 +41,7 @@
 
 html {
 	background: white;
+	overflow-x: clip;
 }
 
 html[data-theme='dark'] {
