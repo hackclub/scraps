@@ -21,6 +21,7 @@
 	import { API_URL, serverConfig } from '$lib/config';
 	import { t } from '$lib/i18n';
 	import CaughtSnooping from '$lib/components/CaughtSnooping.svelte';
+	import CommunityGoalForm from '$lib/components/admin/CommunityGoalForm.svelte';
 
 	const SCRAPS_PER_HOUR = serverConfig.scrapsPerHour ?? 64;
 	const DOLLARS_PER_HOUR = serverConfig.dollarsPerHour ?? 5;
@@ -427,6 +428,8 @@
 					</div>
 				{/if}
 			</div>
+
+			<CommunityGoalForm />
 
 			<div class="mb-6 rounded-2xl border-4 border-black p-6">
 				<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

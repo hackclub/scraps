@@ -18,6 +18,12 @@ export interface ServerConfig {
 	version: string;
 	versionSha: string;
 	versionUrl: string | null;
+	schedule: {
+		projectsCloseAt: string;
+		shipCloseAt: string;
+		reshipCloseAt: string;
+		shopCloseAt: string;
+	};
 }
 
 export const serverConfig: Partial<ServerConfig> = {};

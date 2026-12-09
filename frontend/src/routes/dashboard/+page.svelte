@@ -4,10 +4,12 @@
 	import ProjectPlaceholder from '$lib/components/ProjectPlaceholder.svelte';
 	import NewsBox from '$lib/components/NewsBox.svelte';
 	import StreakCard from '$lib/components/StreakCard.svelte';
+	import CommunityGoal from '$lib/components/CommunityGoal.svelte';
 	import CreateProjectModal from '$lib/components/CreateProjectModal.svelte';
 	import { getUser, requireLogin } from '$lib/auth-client';
 	import { projectsStore, fetchProjects, addProject } from '$lib/stores';
 	import { formatHours } from '$lib/utils';
+	import { serverConfig } from '$lib/config';
 	import { t } from '$lib/i18n';
 	import { Plus } from '@lucide/svelte';
 
@@ -21,7 +23,8 @@
 
 	let showCreateModal = $state(false);
 	let user = $state<Awaited<ReturnType<typeof getUser>>>(null);
-	let canCreateProject = $derived(!!user);
+	let projectsOpen = $state(true);
+	let canCreateProject = $derived(!!user && projectsOpen);
 	onMount(async () => {
 		const userData = await getUser();
 		if (!userData) {
@@ -29,6 +32,8 @@
 			return;
 		}
 		user = userData;
+		const closeAt = serverConfig.schedule?.projectsCloseAt;
+		projectsOpen = !closeAt || Date.now() <= Date.parse(closeAt);
 		fetchProjects();
 	});
 </script>
@@ -108,6 +113,7 @@
 	</div>
 
 	<StreakCard />
+	<CommunityGoal />
 </div>
 
 {#if canCreateProject}

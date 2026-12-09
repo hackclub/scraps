@@ -6,6 +6,8 @@ class ShopController < ApplicationController
   DAILY_PICKS_REFERRAL_BONUS = 2
   MISSING_SHIPPING_ERROR = "Add your legal name, address and phone number on auth.hackclub.com, then log out and back in before getting items".freeze
 
+  before_action :require_shop_open, only: %i[purchase try_luck upgrade_probability purchase_gachapon claim_consolation]
+
   def self.retained_items_cap_for(user)
     return RETAINED_ITEMS_CAP_BASE unless user
 
@@ -990,6 +992,13 @@ class ShopController < ApplicationController
   end
 
   private
+
+  def require_shop_open
+    return if ScrapsSchedule.shop_open?
+
+    msg = "The shop closed on Dec 25."
+    render_json({ error: msg, message: msg }, status: :unprocessable_entity)
+  end
 
   def infinite_stock?(count)
     count.to_i < 0

@@ -1,7 +1,7 @@
 module RaffleService
   FIRST_DRAW = Time.utc(2026, 11, 25, 17, 0, 0)
   WEEKS = 4
-  OPEN_WEEKS = [1, 2, 3].freeze
+  OPEN_WEEKS = [1, 2, 3, 4].freeze
 
   class EntryError < StandardError; end
 

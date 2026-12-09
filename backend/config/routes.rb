@@ -73,6 +73,8 @@ Rails.application.routes.draw do
     post   "consolation/:id/claim",        to: "shop#claim_consolation"
   end
 
+  get "community-goal", to: "community_goal#show"
+
   # Referrals
   scope :referrals do
     get "me",          to: "referrals#me"
@@ -139,6 +141,9 @@ Rails.application.routes.draw do
     delete "item-suggestions/:id",            to: "admin#delete_item_suggestion"
     get    "site-settings",                   to: "admin#site_settings"
     put    "site-settings/:key",              to: "admin#update_site_setting"
+    get    "community-goal",                  to: "admin#community_goal"
+    put    "community-goal",                  to: "admin#save_community_goal"
+    delete "community-goal",                  to: "admin#delete_community_goal"
 
     # Referrals
     get    "referrals",                       to: "referrals#admin_list"

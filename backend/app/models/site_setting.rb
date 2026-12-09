@@ -1,7 +1,7 @@
 class SiteSetting < ApplicationRecord
   self.primary_key = "key"
 
-  KEYS = %w[explore].freeze
+  KEYS = %w[explore community_goal].freeze
 
   def self.enabled?(key)
     where(key: key.to_s).pick(:enabled) == true

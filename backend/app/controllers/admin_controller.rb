@@ -2,7 +2,7 @@ class AdminController < ApplicationController
   class GachaponError < StandardError; end
 
   before_action :authenticate_reviewer, only: %i[budget stats users show_user update_notes projects_index update_project_notes reviews show_review submit_review sync_hours]
-  before_action :authenticate_admin, only: %i[update_role user_bonuses delete_bonus orders orders_needs_info_count show_order update_order fulfill_orders update_order_notes delete_order restore_order undo_order_preview undo_order reject_all_orders adjust_balance shop_items create_shop_item update_shop_item delete_shop_item gachapons create_gachapon update_gachapon delete_gachapon news_index create_news update_news delete_news compute_pricing compute_roll_costs unship_project user_timeline site_settings update_site_setting login_allowlist login_allowlist_users add_login_allowlist delete_login_allowlist raffle_tickets adjust_raffle_tickets item_suggestions delete_item_suggestion fetch_user_address resync_user_orders]
+  before_action :authenticate_admin, only: %i[update_role user_bonuses delete_bonus orders orders_needs_info_count show_order update_order fulfill_orders update_order_notes delete_order restore_order undo_order_preview undo_order reject_all_orders adjust_balance shop_items create_shop_item update_shop_item delete_shop_item gachapons create_gachapon update_gachapon delete_gachapon news_index create_news update_news delete_news compute_pricing compute_roll_costs unship_project user_timeline site_settings update_site_setting community_goal save_community_goal delete_community_goal login_allowlist login_allowlist_users add_login_allowlist delete_login_allowlist raffle_tickets adjust_raffle_tickets item_suggestions delete_item_suggestion fetch_user_address resync_user_orders]
   before_action :authenticate_creator, only: %i[delete_user]
 
   def site_settings
@@ -17,7 +17,26 @@ class AdminController < ApplicationController
     render_json(SiteSetting.all_flags)
   end
 
-  COUNTS_AS_SHIPPED_SQL = "(status = 'shipped' OR scraps_paid_amount > 0) AND (deleted = 0 OR deleted IS NULL)".freeze
+  def community_goal
+    render_json(CommunityGoalService.payload(include_hidden: true))
+  end
+
+  def save_community_goal
+    CommunityGoalService.save!(
+      reward: params[:reward],
+      ends_at: params[:endsAt],
+      target_hours: params[:targetHours],
+      target_projects: params[:targetProjects]
+    )
+    render_json(CommunityGoalService.payload(include_hidden: true))
+  rescue ArgumentError => e
+    render_json({ error: e.message }, status: :unprocessable_entity)
+  end
+
+  def delete_community_goal
+    CommunityGoal.delete_all
+    render_json(CommunityGoalService.payload(include_hidden: true))
+  end
 
   def stats
     conn = ActiveRecord::Base.connection
@@ -25,9 +44,9 @@ class AdminController < ApplicationController
     users_count = conn.select_one("SELECT COUNT(*) AS cnt FROM users")["cnt"].to_i
     projects_count = conn.select_one("SELECT COUNT(*) AS cnt FROM projects WHERE (deleted = 0 OR deleted IS NULL)")["cnt"].to_i
 
-    shipped = conn.select_all("SELECT id, user_id, hours, hours_override, hackatime_project, tier, tier_override FROM projects WHERE #{COUNTS_AS_SHIPPED_SQL}").to_a
+    shipped = conn.select_all("SELECT id, user_id, hours, hours_override, hackatime_project, tier, tier_override FROM projects WHERE #{Project::COUNTS_AS_SHIPPED_SQL}").to_a
     pending = conn.select_all("SELECT id, user_id, hours, hours_override, hackatime_project FROM projects WHERE status = 'waiting_for_review'").to_a
-    in_progress = conn.select_all("SELECT id, user_id, hours, hours_override, hackatime_project FROM projects WHERE status = 'in_progress' AND NOT (#{COUNTS_AS_SHIPPED_SQL})").to_a
+    in_progress = conn.select_all("SELECT id, user_id, hours, hours_override, hackatime_project FROM projects WHERE status = 'in_progress' AND NOT (#{Project::COUNTS_AS_SHIPPED_SQL})").to_a
 
     def raw_hours(p)
       (p["hours_override"] || p["hours"]).to_f
@@ -1594,8 +1613,8 @@ class AdminController < ApplicationController
     spd = ScrapsService::SCRAPS_PER_DOLLAR
     sph = ScrapsService::SCRAPS_PER_HOUR
 
-    shipped = conn.select_one("SELECT COUNT(*) AS n, COALESCE(SUM(COALESCE(hours_override, hours)), 0) AS h, COALESCE(SUM(CASE WHEN status <> 'shipped' AND scraps_paid_amount > 0 THEN scraps_paid_amount ELSE scraps_awarded END), 0) AS s FROM projects WHERE #{COUNTS_AS_SHIPPED_SQL}")
-    deleted_paid = conn.select_value("SELECT COALESCE(SUM(CASE WHEN scraps_paid_amount > 0 THEN scraps_paid_amount ELSE scraps_awarded END), 0) FROM projects WHERE scraps_awarded > 0 AND (scraps_paid_at IS NOT NULL OR scraps_paid_amount > 0) AND NOT COALESCE((#{COUNTS_AS_SHIPPED_SQL}), false)").to_f
+    shipped = conn.select_one("SELECT COUNT(*) AS n, COALESCE(SUM(COALESCE(hours_override, hours)), 0) AS h, COALESCE(SUM(CASE WHEN status <> 'shipped' AND scraps_paid_amount > 0 THEN scraps_paid_amount ELSE scraps_awarded END), 0) AS s FROM projects WHERE #{Project::COUNTS_AS_SHIPPED_SQL}")
+    deleted_paid = conn.select_value("SELECT COALESCE(SUM(CASE WHEN scraps_paid_amount > 0 THEN scraps_paid_amount ELSE scraps_awarded END), 0) FROM projects WHERE scraps_awarded > 0 AND (scraps_paid_at IS NOT NULL OR scraps_paid_amount > 0) AND NOT COALESCE((#{Project::COUNTS_AS_SHIPPED_SQL}), false)").to_f
     hours = shipped["h"].to_f
     awarded = shipped["s"].to_f
     avg_mult = hours > 0 ? awarded / (hours * sph) : nil
@@ -1688,7 +1707,8 @@ class AdminController < ApplicationController
       reviewer_score_ceil_mult: ScrapsService::SCORE_CEIL_MULT,
       version: AppVersion::SHORT,
       version_sha: AppVersion::SHA,
-      version_url: AppVersion.commit_url
+      version_url: AppVersion.commit_url,
+      schedule: ScrapsSchedule.to_h
     })
   end
 
