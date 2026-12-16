@@ -75,6 +75,8 @@
 	const GOAL = 30;
 	const BONUS = 60;
 	const HOUR_EVERY_DAY_START = '2026-11-23';
+	const TICKETS_END = '2026-12-16';
+	const CONCLUDED_ON = '2026-12-21';
 	type Big = { kind: Reward['kind']; tickets: number; scraps?: number };
 	const SPOOL: Big = { kind: 'spool', tickets: 1 };
 	const ROLL: Big = { kind: 'roll', tickets: 2 };
@@ -120,6 +122,9 @@
 	function bigFor(d: string): Big | undefined {
 		return (hourEveryDay(d) ? BIG : LEGACY_BIG)[cwday(d)];
 	}
+	function ticketsOn(d: string) {
+		return d < TICKETS_END;
+	}
 	function needsStreak(d: string, big: Big) {
 		return !hourEveryDay(d) || big.kind === 'week';
 	}
@@ -141,17 +146,18 @@
 			if (d > t) return [];
 			const big = bigFor(d);
 			const out: Part[] = [];
-			if (mins(d) >= GOAL) out.push({ kind: 'base', tickets: 1 });
+			if (mins(d) >= GOAL && ticketsOn(d)) out.push({ kind: 'base', tickets: 1 });
 			if (mins(d) >= BONUS) {
-				if (!big || hourEveryDay(d)) out.push({ kind: 'hour', tickets: 1 });
+				if ((!big || hourEveryDay(d)) && ticketsOn(d)) out.push({ kind: 'hour', tickets: 1 });
 				if (big && (!needsStreak(d, big) || run(d) >= diffDays(d, weekStartOf(d)) + 1))
-					out.push(big);
+					out.push(ticketsOn(d) ? big : { ...big, tickets: 0 });
 			}
 			return out;
 		};
 		const rewardFor = (d: string): Reward | null => {
 			if (d < REWARDS_START) return null;
 			const big = bigFor(d);
+			if (!big && !ticketsOn(d)) return null;
 			const kind = big?.kind ?? 'ticket';
 			const done = sm.claims[d] ?? {};
 			const unlocked = parts(d);
@@ -170,8 +176,10 @@
 				pending: pending.map((p) => p.kind),
 				tickets: pending.reduce((a, p) => a + p.tickets, 0),
 				slots: [
-					{ slot: 'base' as const, kind: 'ticket' as const, state: slotState('base', true) },
-					...(!big || hourEveryDay(d)
+					...(ticketsOn(d)
+						? [{ slot: 'base' as const, kind: 'ticket' as const, state: slotState('base', true) }]
+						: []),
+					...((!big || hourEveryDay(d)) && ticketsOn(d)
 						? [{ slot: 'bonus' as const, kind: 'ticket' as const, state: slotState('hour', true) }]
 						: []),
 					...(big
@@ -291,6 +299,18 @@
 		simRefocus();
 	}
 
+	function simNextWeek() {
+		const sm = sim ?? simStart();
+		sim = { ...sm, today: addDays(mondayOf(sm.today), 7) };
+		simRefocus();
+	}
+
+	function simPrevDay() {
+		if (!sim) return;
+		sim = { ...sim, today: addDays(sim.today, -1) };
+		simRefocus();
+	}
+
 	function simReset() {
 		sim = simStart();
 		claiming = null;
@@ -335,6 +355,17 @@
 		};
 	}
 
+	const concludedForReal = easternToday() >= CONCLUDED_ON;
+	let previewConcluded = $state(false);
+	let simConcluded = $derived(!!sim && sim.today >= CONCLUDED_ON);
+	let concluded = $derived(concludedForReal || previewConcluded || simConcluded);
+
+	function togglePreviewConcluded() {
+		previewConcluded = !previewConcluded;
+		tip = null;
+		claiming = null;
+		if (!previewConcluded) simRefocus();
+	}
 	const placeholder = blankStreak();
 	let loading = $derived(!sim && !real);
 	let streak = $derived(sim ? simState(sim) : (real ?? placeholder));
@@ -492,7 +523,13 @@
 		if (detail) justClaimed = detail;
 	}
 
-	let tip = $state<{ x: number; y: number; hour: boolean; big: string | null } | null>(null);
+	let tip = $state<{
+		x: number;
+		y: number;
+		base: boolean;
+		hour: boolean;
+		big: string | null;
+	} | null>(null);
 
 	function showTip(e: Event, rw: Reward) {
 		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -500,6 +537,7 @@
 		tip = {
 			x: Math.min(Math.max(r.left + r.width / 2, half + 8), window.innerWidth - half - 8),
 			y: r.top,
+			base: rw.slots.some((s) => s.slot === 'base'),
 			hour: rw.slots.some((s) => s.slot === 'bonus'),
 			big: rw.slots.find((s) => s.slot === 'big') ? meta[rw.kind].label : null
 		};
@@ -557,6 +595,7 @@
 	}
 
 	onMount(async () => {
+		if (concludedForReal) return;
 		if (scroller) {
 			visibleWeek = todayWeek;
 			scroller.scrollLeft = todayWeek * scroller.clientWidth;
@@ -570,374 +609,421 @@
 	});
 </script>
 
-{#if demo}
+{#if demo && !concludedForReal}
 	<p class="mb-2 text-xs text-gray-400">
-		{#if sim}
-			<span class="font-bold text-black">simulating</span> · nothing is saved ·
-		{:else}
-			streak is your real data ·
-		{/if}
-		<button onclick={simAdd} class="cursor-pointer underline">+15 min</button>
-		·
-		<button onclick={simNextDay} class="cursor-pointer underline">next day</button>
-		·
-		<button onclick={simReset} class="cursor-pointer underline">reset to start of week</button>
-		{#if sim}
+		{#if simConcluded && sim}
+			<span class="font-bold text-black">simulating {shortDate(sim.today)}</span> · what everyone
+			sees from dec 21 ·
+			<button onclick={simPrevDay} class="cursor-pointer underline">previous day</button>
 			·
 			<button onclick={simExit} class="cursor-pointer underline">back to real data</button>
+		{:else if previewConcluded}
+			<span class="font-bold text-black">previewing dec 21 onwards</span> · what everyone sees from
+			then ·
+			<button onclick={togglePreviewConcluded} class="cursor-pointer underline"
+				>back to the streak</button
+			>
+		{:else}
+			<button onclick={togglePreviewConcluded} class="cursor-pointer underline"
+				>preview dec 21 onwards (scraps concluded)</button
+			>
 		{/if}
 	</p>
 {/if}
 
-<div class="rounded-2xl border-4 border-black p-4 md:p-6">
-	{#if loadError && loading}
-		<p class="mb-3 text-sm text-gray-500">
-			{loadError} ·
-			<button onclick={loadStreak} class="cursor-pointer underline">retry</button>
+{#if concluded}
+	<div class="rounded-2xl border-4 border-black p-4 md:p-6">
+		<p class="flex items-center gap-2 text-xl font-bold">
+			<Flame size={20} /> scraps has concluded!
+		</p>
+		<p class="mt-1 text-gray-600">make sure to ship your final projects.</p>
+	</div>
+{:else}
+	{#if demo}
+		<p class="mb-2 text-xs text-gray-400">
+			{#if sim}
+				<span class="font-bold text-black">simulating</span> · nothing is saved ·
+			{:else}
+				streak is your real data ·
+			{/if}
+			<button onclick={simAdd} class="cursor-pointer underline">+15 min</button>
+			·
+			<button onclick={simNextDay} class="cursor-pointer underline">next day</button>
+			·
+			<button onclick={simNextWeek} class="cursor-pointer underline">next week</button>
+			·
+			<button onclick={simReset} class="cursor-pointer underline">reset to start of week</button>
+			{#if sim}
+				·
+				<button onclick={simExit} class="cursor-pointer underline">back to real data</button>
+			{/if}
 		</p>
 	{/if}
-	<div class="grid gap-6 md:grid-cols-[16rem_minmax(0,1fr)]">
-		<div class="flex flex-col">
-			<div class="flex items-center gap-3">
-				<div class="relative h-12 w-12 shrink-0" title="{todayMinutes} min coded today">
-					<svg viewBox="0 0 44 44" class="h-12 w-12 -rotate-90">
-						<circle cx="22" cy="22" r={R} fill="none" stroke="#e5e7eb" stroke-width="5" />
-						<circle
-							cx="22"
-							cy="22"
-							r={R}
-							fill="none"
-							stroke="#000"
-							stroke-width="5"
-							stroke-linecap="round"
-							stroke-dasharray="{dash} {C}"
-							class="transition-all duration-300"
-						/>
-					</svg>
-					<span class="absolute inset-0 flex items-center justify-center text-xs font-bold">
-						{#if bonusLeft === 0}<Check size={16} />{:else if !done}{left}m{:else}{bonusLeft}m{/if}
-					</span>
-				</div>
-				<div class="min-w-0">
-					<p class="flex items-center gap-1 font-bold">
-						<Flame size={16} />
-						{streak.weekStreak}/{streak.weekDays} this week
-					</p>
-					<p class="text-sm text-gray-600">{hype}</p>
-				</div>
-			</div>
 
-			<div class="mt-3 flex items-center gap-2">
-				<span
-					class="inline-flex items-center gap-1 rounded-full border-2 border-black px-2 py-0.5 text-sm font-bold"
-					title="raffle tickets"
-				>
-					<Ticket size={14} />
-					{#if loading}raffle tickets{:else}you have {streak.tickets} raffle {streak.tickets === 1
-							? 'ticket'
-							: 'tickets'}{/if}
-				</span>
-			</div>
-			<a
-				href="/raffle"
-				class="mt-2 inline-flex items-center justify-center gap-1 rounded-full border-2 border-black bg-black px-3 py-1 text-sm font-bold text-white transition-all hover:bg-gray-800"
-			>
-				choose where to raffle!
-			</a>
-		</div>
-
-		<div class="min-w-0">
-			<div class="mb-2 flex items-center justify-between">
-				<p class="text-xs font-bold text-gray-500">
-					{visibleWeek === todayWeek
-						? `this week (${weekLabel(weeks[visibleWeek])})`
-						: weekLabel(weeks[visibleWeek])}
-				</p>
-				<div class="flex items-center gap-1">
-					<button
-						onclick={() => goWeek(visibleWeek - 1)}
-						disabled={visibleWeek === 0}
-						aria-label="previous week"
-						class="cursor-pointer rounded-full border-2 border-black p-0.5 disabled:cursor-not-allowed disabled:border-gray-300 disabled:text-gray-300"
-						><ChevronLeft size={14} /></button
-					>
-					<button
-						onclick={() => goWeek(visibleWeek + 1)}
-						disabled={visibleWeek === weeks.length - 1}
-						aria-label="next week"
-						class="cursor-pointer rounded-full border-2 border-black p-0.5 disabled:cursor-not-allowed disabled:border-gray-300 disabled:text-gray-300"
-						><ChevronRight size={14} /></button
-					>
-				</div>
-			</div>
-
-			<div
-				bind:this={scroller}
-				role="region"
-				aria-label="weekly streak calendar"
-				onscroll={onScroll}
-				onpointerdown={onPointerDown}
-				onpointermove={onPointerMove}
-				onpointerup={onPointerUp}
-				onpointerleave={onPointerUp}
-				class="no-scrollbar flex cursor-grab snap-x snap-mandatory overflow-x-auto select-none active:cursor-grabbing"
-			>
-				{#each weeks as week, w (w)}
-					<div class="grid w-full shrink-0 snap-start grid-cols-7 gap-1.5 md:gap-2">
-						{#each week as day (day.date)}
-							{@const rw = day.reward}
-							{@const d = parseDay(day.date)}
-							{@const canClaim = rw?.state === 'claimable'}
-							<div
-								role="button"
-								tabindex={canClaim ? 0 : -1}
-								aria-disabled={!canClaim}
-								aria-label={canClaim ? `claim ${shortDate(day.date)}` : shortDate(day.date)}
-								onclick={() => canClaim && rw && openClaim(day, rw)}
-								onkeydown={(e) =>
-									canClaim && rw && (e.key === 'Enter' || e.key === ' ') && openClaim(day, rw)}
-								class="flex flex-col items-center rounded-xl border-2 px-1 py-2 transition-colors duration-300 {canClaim
-									? 'cursor-pointer hover:scale-105'
-									: ''} {dayClass(day)}"
-							>
-								<span class="text-xs"
-									>{d.toLocaleDateString('en-US', { weekday: 'short' }).toLowerCase()}</span
-								>
-								<span class="text-lg font-bold">{d.getDate()}</span>
-								<span class="h-4 text-xs opacity-70">
-									{#if !loading && !isFuture(day) && day.active}{day.minutes}m{/if}
-								</span>
-								<span
-									class="mt-1 flex flex-col items-center justify-center gap-1 sm:h-7 sm:flex-row"
-								>
-									{#if rw}
-										{#each rw.slots as sl (sl.slot)}
-											{@const Icon = meta[sl.kind].icon}
-											<button
-												onclick={(e) => {
-													e.stopPropagation();
-													if (rw.state === 'claimable') openClaim(day, rw);
-													else if (tip) tip = null;
-													else showTip(e, rw);
-												}}
-												onmouseenter={(e) => showTip(e, rw)}
-												onmouseleave={() => (tip = null)}
-												onfocus={(e) => showTip(e, rw)}
-												onblur={() => (tip = null)}
-												aria-label={sl.slot === 'base'
-													? '30 min: raffle ticket'
-													: sl.slot === 'bonus'
-														? '1 hour: raffle ticket'
-														: `1 hour bonus: ${meta[sl.kind].label}`}
-												class="relative flex {sl.slot === 'base'
-													? 'h-5 w-5'
-													: 'h-6 w-6'} items-center justify-center rounded-full transition-transform {badgeClass(
-													sl.state
-												)}"
-											>
-												<Icon size={sl.slot === 'base' ? 10 : 12} />
-												{#if sl.state === 'claimed'}
-													<span
-														class="absolute -right-1 -bottom-1 flex h-3 w-3 items-center justify-center rounded-full border border-black bg-white text-black"
-														><Check size={8} /></span
-													>
-												{/if}
-											</button>
-										{/each}
-									{/if}
-								</span>
-							</div>
-						{/each}
-					</div>
-				{/each}
-			</div>
-		</div>
-	</div>
-</div>
-
-{#if tip}
-	<div
-		class="pointer-events-none fixed z-40 w-56 -translate-x-1/2 -translate-y-full rounded-xl border-2 border-black bg-white px-3 py-2 text-xs shadow-[3px_3px_0_0_#000]"
-		style="left: {tip.x}px; top: {tip.y - 8}px"
-		role="tooltip"
-	>
-		<p class="text-gray-700"><span class="font-bold">30 min:</span> raffle ticket</p>
-		{#if tip.hour}
-			<p class="text-gray-700"><span class="font-bold">1 hour:</span> raffle ticket</p>
-		{/if}
-		{#if tip.big}
-			<p class="text-gray-700">
-				<span class="font-bold">bonus:</span>
-				{tip.big}
+	<div class="rounded-2xl border-4 border-black p-4 md:p-6">
+		{#if loadError && loading}
+			<p class="mb-3 text-sm text-gray-500">
+				{loadError} ·
+				<button onclick={loadStreak} class="cursor-pointer underline">retry</button>
 			</p>
 		{/if}
-	</div>
-{/if}
-
-{#if claiming}
-	{@const kind = flowOf(claiming.reward)}
-	{@const Icon = meta[kind].icon}
-	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-		role="presentation"
-		onclick={(e) => e.target === e.currentTarget && !rolling && !busy && (claiming = null)}
-	>
-		<div
-			class="relative flex max-h-[90vh] w-full max-w-md flex-col rounded-2xl border-4 border-black bg-white p-6"
-		>
-			<button
-				onclick={() => (claiming = null)}
-				disabled={rolling || busy}
-				aria-label="close"
-				class="absolute top-4 right-4 cursor-pointer"><X size={20} /></button
-			>
-			<div class="mb-4 flex items-center gap-3">
-				<span class="flex h-12 w-12 items-center justify-center rounded-full bg-black text-white"
-					><Icon size={24} /></span
-				>
-				<div>
-					<h2 class="text-xl font-bold">
-						{kind === 'ticket' ? 'raffle ticket' : claiming.reward.title}
-					</h2>
-					<p class="text-sm text-gray-600">
-						{kind === 'ticket' ? 'daily ticket' : 'bonus'} · {shortDate(claiming.day.date)}
-					</p>
+		<div class="grid gap-6 md:grid-cols-[16rem_minmax(0,1fr)]">
+			<div class="flex flex-col">
+				<div class="flex items-center gap-3">
+					<div class="relative h-12 w-12 shrink-0" title="{todayMinutes} min coded today">
+						<svg viewBox="0 0 44 44" class="h-12 w-12 -rotate-90">
+							<circle cx="22" cy="22" r={R} fill="none" stroke="#e5e7eb" stroke-width="5" />
+							<circle
+								cx="22"
+								cy="22"
+								r={R}
+								fill="none"
+								stroke="#000"
+								stroke-width="5"
+								stroke-linecap="round"
+								stroke-dasharray="{dash} {C}"
+								class="transition-all duration-300"
+							/>
+						</svg>
+						<span class="absolute inset-0 flex items-center justify-center text-xs font-bold">
+							{#if bonusLeft === 0}<Check
+									size={16}
+								/>{:else if !done}{left}m{:else}{bonusLeft}m{/if}
+						</span>
+					</div>
+					<div class="min-w-0">
+						<p class="flex items-center gap-1 font-bold">
+							<Flame size={16} />
+							{streak.weekStreak}/{streak.weekDays} this week
+						</p>
+						<p class="text-sm text-gray-600">{hype}</p>
+					</div>
 				</div>
+
+				<div class="mt-3 flex items-center gap-2">
+					<span
+						class="inline-flex items-center gap-1 rounded-full border-2 border-black px-2 py-0.5 text-sm font-bold"
+						title="raffle tickets"
+					>
+						<Ticket size={14} />
+						{#if loading}raffle tickets{:else}you have {streak.tickets} raffle {streak.tickets === 1
+								? 'ticket'
+								: 'tickets'}{/if}
+					</span>
+				</div>
+				<a
+					href="/raffle"
+					class="mt-2 inline-flex items-center justify-center gap-1 rounded-full border-2 border-black bg-black px-3 py-1 text-sm font-bold text-white transition-all hover:bg-gray-800"
+				>
+					choose where to raffle!
+				</a>
 			</div>
 
-			{#if justClaimed}
-				<div class="rounded-xl border-4 border-black p-4 text-center">
-					<p class="text-sm text-gray-600">you got</p>
-					<p class="text-2xl font-bold">{justClaimed}</p>
-					<p class="mt-2 inline-flex items-center gap-1 text-sm font-bold">
-						<Ticket size={14} /> +{claiming.reward.tickets} raffle ticket{claiming.reward
-							.tickets === 1
-							? ''
-							: 's'}
+			<div class="min-w-0">
+				<div class="mb-2 flex items-center justify-between">
+					<p class="text-xs font-bold text-gray-500">
+						{visibleWeek === todayWeek
+							? `this week (${weekLabel(weeks[visibleWeek])})`
+							: weekLabel(weeks[visibleWeek])}
 					</p>
+					<div class="flex items-center gap-1">
+						<button
+							onclick={() => goWeek(visibleWeek - 1)}
+							disabled={visibleWeek === 0}
+							aria-label="previous week"
+							class="cursor-pointer rounded-full border-2 border-black p-0.5 disabled:cursor-not-allowed disabled:border-gray-300 disabled:text-gray-300"
+							><ChevronLeft size={14} /></button
+						>
+						<button
+							onclick={() => goWeek(visibleWeek + 1)}
+							disabled={visibleWeek === weeks.length - 1}
+							aria-label="next week"
+							class="cursor-pointer rounded-full border-2 border-black p-0.5 disabled:cursor-not-allowed disabled:border-gray-300 disabled:text-gray-300"
+							><ChevronRight size={14} /></button
+						>
+					</div>
 				</div>
+
+				<div
+					bind:this={scroller}
+					role="region"
+					aria-label="weekly streak calendar"
+					onscroll={onScroll}
+					onpointerdown={onPointerDown}
+					onpointermove={onPointerMove}
+					onpointerup={onPointerUp}
+					onpointerleave={onPointerUp}
+					class="no-scrollbar flex cursor-grab snap-x snap-mandatory overflow-x-auto select-none active:cursor-grabbing"
+				>
+					{#each weeks as week, w (w)}
+						<div class="grid w-full shrink-0 snap-start grid-cols-7 gap-1.5 md:gap-2">
+							{#each week as day (day.date)}
+								{@const rw = day.reward}
+								{@const d = parseDay(day.date)}
+								{@const canClaim = rw?.state === 'claimable'}
+								<div
+									role="button"
+									tabindex={canClaim ? 0 : -1}
+									aria-disabled={!canClaim}
+									aria-label={canClaim ? `claim ${shortDate(day.date)}` : shortDate(day.date)}
+									onclick={() => canClaim && rw && openClaim(day, rw)}
+									onkeydown={(e) =>
+										canClaim && rw && (e.key === 'Enter' || e.key === ' ') && openClaim(day, rw)}
+									class="flex flex-col items-center rounded-xl border-2 px-1 py-2 transition-colors duration-300 {canClaim
+										? 'cursor-pointer hover:scale-105'
+										: ''} {dayClass(day)}"
+								>
+									<span class="text-xs"
+										>{d.toLocaleDateString('en-US', { weekday: 'short' }).toLowerCase()}</span
+									>
+									<span class="text-lg font-bold">{d.getDate()}</span>
+									<span class="h-4 text-xs opacity-70">
+										{#if !loading && !isFuture(day) && day.active}{day.minutes}m{/if}
+									</span>
+									<span
+										class="mt-1 flex flex-col items-center justify-center gap-1 sm:h-7 sm:flex-row"
+									>
+										{#if rw}
+											{#each rw.slots as sl (sl.slot)}
+												{@const Icon = meta[sl.kind].icon}
+												<button
+													onclick={(e) => {
+														e.stopPropagation();
+														if (rw.state === 'claimable') openClaim(day, rw);
+														else if (tip) tip = null;
+														else showTip(e, rw);
+													}}
+													onmouseenter={(e) => showTip(e, rw)}
+													onmouseleave={() => (tip = null)}
+													onfocus={(e) => showTip(e, rw)}
+													onblur={() => (tip = null)}
+													aria-label={sl.slot === 'base'
+														? '30 min: raffle ticket'
+														: sl.slot === 'bonus'
+															? '1 hour: raffle ticket'
+															: `1 hour bonus: ${meta[sl.kind].label}`}
+													class="relative flex {sl.slot === 'base'
+														? 'h-5 w-5'
+														: 'h-6 w-6'} items-center justify-center rounded-full transition-transform {badgeClass(
+														sl.state
+													)}"
+												>
+													<Icon size={sl.slot === 'base' ? 10 : 12} />
+													{#if sl.state === 'claimed'}
+														<span
+															class="absolute -right-1 -bottom-1 flex h-3 w-3 items-center justify-center rounded-full border border-black bg-white text-black"
+															><Check size={8} /></span
+														>
+													{/if}
+												</button>
+											{/each}
+										{/if}
+									</span>
+								</div>
+							{/each}
+						</div>
+					{/each}
+				</div>
+			</div>
+		</div>
+	</div>
+
+	{#if tip}
+		<div
+			class="pointer-events-none fixed z-40 w-56 -translate-x-1/2 -translate-y-full rounded-xl border-2 border-black bg-white px-3 py-2 text-xs shadow-[3px_3px_0_0_#000]"
+			style="left: {tip.x}px; top: {tip.y - 8}px"
+			role="tooltip"
+		>
+			{#if tip.base}
+				<p class="text-gray-700"><span class="font-bold">30 min:</span> raffle ticket</p>
+			{/if}
+			{#if tip.hour}
+				<p class="text-gray-700"><span class="font-bold">1 hour:</span> raffle ticket</p>
+			{/if}
+			{#if tip.big}
+				<p class="text-gray-700">
+					<span class="font-bold">bonus:</span>
+					{tip.big}
+				</p>
+			{/if}
+		</div>
+	{/if}
+
+	{#if claiming}
+		{@const kind = flowOf(claiming.reward)}
+		{@const Icon = meta[kind].icon}
+		<div
+			class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+			role="presentation"
+			onclick={(e) => e.target === e.currentTarget && !rolling && !busy && (claiming = null)}
+		>
+			<div
+				class="relative flex max-h-[90vh] w-full max-w-md flex-col rounded-2xl border-4 border-black bg-white p-6"
+			>
 				<button
 					onclick={() => (claiming = null)}
-					class="mt-4 w-full cursor-pointer rounded-full bg-black px-4 py-2 font-bold text-white transition-all hover:bg-gray-800"
-					>nice</button
+					disabled={rolling || busy}
+					aria-label="close"
+					class="absolute top-4 right-4 cursor-pointer"><X size={20} /></button
 				>
-			{:else if kind === 'ticket'}
-				<p class="mb-3 text-sm">
-					{claiming.reward.pending.includes('base') && claiming.reward.pending.includes('hour')
-						? 'you coded an hour. here are your tickets.'
-						: claiming.reward.pending.includes('base')
-							? "you coded 30 min. here's a ticket."
-							: "you hit 1 hour. here's another ticket."}
-				</p>
-				<div class="rounded-xl border-4 border-black p-4 text-center">
-					<p class="flex items-center justify-center gap-2 text-3xl font-bold">
-						<Ticket size={28} /> +{claiming.reward.tickets}
-					</p>
+				<div class="mb-4 flex items-center gap-3">
+					<span class="flex h-12 w-12 items-center justify-center rounded-full bg-black text-white"
+						><Icon size={24} /></span
+					>
+					<div>
+						<h2 class="text-xl font-bold">
+							{kind === 'ticket' ? 'raffle ticket' : claiming.reward.title}
+						</h2>
+						<p class="text-sm text-gray-600">
+							{kind === 'ticket' ? 'daily ticket' : 'bonus'} · {shortDate(claiming.day.date)}
+						</p>
+					</div>
 				</div>
-				<button
-					onclick={claimSimple}
-					disabled={busy}
-					class="mt-4 w-full cursor-pointer rounded-full bg-black px-4 py-2 font-bold text-white transition-all hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
-					>claim</button
-				>
-			{:else if kind === 'spool'}
-				{#if spoolFull && retained}
-					<p class="mb-2 text-sm">
-						your shop is full ({retained.used}/{retained.cap}). remove an item first, then pick a
-						new one.
-					</p>
-					<div class="mb-3 flex flex-col gap-2">
-						{#each retained.items as item (item.id)}
-							<div
-								class="flex items-center justify-between rounded-xl border-2 border-black px-3 py-2 text-sm"
-							>
-								<span class="truncate font-bold">{item.name}</span>
-								<button
-									onclick={() => removeRetained(item.id)}
-									disabled={busy}
-									class="cursor-pointer rounded-full border-2 border-black px-2 py-0.5 text-xs font-bold hover:bg-gray-100 disabled:opacity-50"
-									>remove</button
-								>
-							</div>
-						{/each}
+
+				{#if justClaimed}
+					<div class="rounded-xl border-4 border-black p-4 text-center">
+						<p class="text-sm text-gray-600">you got</p>
+						<p class="text-2xl font-bold">{justClaimed}</p>
+						{#if claiming.reward.tickets > 0}
+							<p class="mt-2 inline-flex items-center gap-1 text-sm font-bold">
+								<Ticket size={14} /> +{claiming.reward.tickets} raffle ticket{claiming.reward
+									.tickets === 1
+									? ''
+									: 's'}
+							</p>
+						{/if}
 					</div>
-				{:else}
-					<p class="mb-3 text-sm">
-						pick one item to keep in your shop{retained
-							? ` (${retained.used}/${retained.cap} used)`
-							: ''}:
-					</p>
-					<div class="grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-y-auto">
-						{#each spoolItems.filter((i) => !retainedIds.has(i.id)) as item (item.id)}
-							<button
-								onclick={() => (spoolChoice = item.id)}
-								class="flex cursor-pointer flex-col items-center gap-1 rounded-xl border-4 p-2 text-center text-sm font-bold transition-all {spoolChoice ===
-								item.id
-									? 'border-black bg-black text-white'
-									: 'border-black hover:border-dashed'}"
-							>
-								{#if item.image}
-									<img src={item.image} alt="" class="h-14 w-14 object-contain" />
-								{/if}
-								<span class="line-clamp-2">{item.name}</span>
-							</button>
-						{/each}
-					</div>
-					<p class="mt-3 flex items-center gap-1 text-sm text-gray-600">
-						<Ticket size={14} /> + {claiming.reward.tickets} raffle {claiming.reward.tickets === 1
-							? 'ticket'
-							: 'tickets'}
-					</p>
 					<button
-						onclick={claimSpool}
-						disabled={spoolChoice === null || busy}
+						onclick={() => (claiming = null)}
+						class="mt-4 w-full cursor-pointer rounded-full bg-black px-4 py-2 font-bold text-white transition-all hover:bg-gray-800"
+						>nice</button
+					>
+				{:else if kind === 'ticket'}
+					<p class="mb-3 text-sm">
+						{claiming.reward.pending.includes('base') && claiming.reward.pending.includes('hour')
+							? 'you coded an hour. here are your tickets.'
+							: claiming.reward.pending.includes('base')
+								? "you coded 30 min. here's a ticket."
+								: "you hit 1 hour. here's another ticket."}
+					</p>
+					<div class="rounded-xl border-4 border-black p-4 text-center">
+						<p class="flex items-center justify-center gap-2 text-3xl font-bold">
+							<Ticket size={28} /> +{claiming.reward.tickets}
+						</p>
+					</div>
+					<button
+						onclick={claimSimple}
+						disabled={busy}
+						class="mt-4 w-full cursor-pointer rounded-full bg-black px-4 py-2 font-bold text-white transition-all hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+						>claim</button
+					>
+				{:else if kind === 'spool'}
+					{#if spoolFull && retained}
+						<p class="mb-2 text-sm">
+							your shop is full ({retained.used}/{retained.cap}). remove an item first, then pick a
+							new one.
+						</p>
+						<div class="mb-3 flex flex-col gap-2">
+							{#each retained.items as item (item.id)}
+								<div
+									class="flex items-center justify-between rounded-xl border-2 border-black px-3 py-2 text-sm"
+								>
+									<span class="truncate font-bold">{item.name}</span>
+									<button
+										onclick={() => removeRetained(item.id)}
+										disabled={busy}
+										class="cursor-pointer rounded-full border-2 border-black px-2 py-0.5 text-xs font-bold hover:bg-gray-100 disabled:opacity-50"
+										>remove</button
+									>
+								</div>
+							{/each}
+						</div>
+					{:else}
+						<p class="mb-3 text-sm">
+							pick one item to keep in your shop{retained
+								? ` (${retained.used}/${retained.cap} used)`
+								: ''}:
+						</p>
+						<div class="grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-y-auto">
+							{#each spoolItems.filter((i) => !retainedIds.has(i.id)) as item (item.id)}
+								<button
+									onclick={() => (spoolChoice = item.id)}
+									class="flex cursor-pointer flex-col items-center gap-1 rounded-xl border-4 p-2 text-center text-sm font-bold transition-all {spoolChoice ===
+									item.id
+										? 'border-black bg-black text-white'
+										: 'border-black hover:border-dashed'}"
+								>
+									{#if item.image}
+										<img src={item.image} alt="" class="h-14 w-14 object-contain" />
+									{/if}
+									<span class="line-clamp-2">{item.name}</span>
+								</button>
+							{/each}
+						</div>
+						{#if claiming.reward.tickets > 0}
+							<p class="mt-3 flex items-center gap-1 text-sm text-gray-600">
+								<Ticket size={14} /> + {claiming.reward.tickets} raffle {claiming.reward.tickets ===
+								1
+									? 'ticket'
+									: 'tickets'}
+							</p>
+						{/if}
+						<button
+							onclick={claimSpool}
+							disabled={spoolChoice === null || busy}
+							class="mt-4 w-full cursor-pointer rounded-full bg-black px-4 py-2 font-bold text-white transition-all hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+							>claim</button
+						>
+					{/if}
+				{:else if kind === 'roll'}
+					<p class="mb-3 text-sm">one free roll for bonus scraps.</p>
+					<div
+						class="flex h-24 items-center justify-center rounded-xl border-4 border-dashed border-black text-xl font-bold"
+					>
+						{rollShown ?? '?'}
+					</div>
+					{#if claiming.reward.tickets > 0}
+						<p class="mt-3 flex items-center gap-1 text-sm text-gray-600">
+							<Ticket size={14} /> + {claiming.reward.tickets} raffle {claiming.reward.tickets === 1
+								? 'ticket'
+								: 'tickets'}
+						</p>
+					{/if}
+					<button
+						onclick={roll}
+						disabled={rolling || busy}
+						class="mt-4 w-full cursor-pointer rounded-full bg-black px-4 py-2 font-bold text-white transition-all hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+						>{rolling ? 'rolling...' : 'roll'}</button
+					>
+				{:else}
+					<p class="mb-3 text-sm">you coded every day this week. that's the big one.</p>
+					<div class="rounded-xl border-4 border-black p-4 text-center">
+						<p class="flex items-center justify-center gap-2 text-3xl font-bold">
+							<Spool size={28} /> +100
+						</p>
+						{#if claiming.reward.tickets > 0}
+							<p class="mt-1 flex items-center justify-center gap-1 text-sm font-bold">
+								<Ticket size={14} /> + {claiming.reward.tickets} raffle {claiming.reward.tickets ===
+								1
+									? 'ticket'
+									: 'tickets'}
+							</p>
+						{/if}
+					</div>
+					<button
+						onclick={claimSimple}
+						disabled={busy}
 						class="mt-4 w-full cursor-pointer rounded-full bg-black px-4 py-2 font-bold text-white transition-all hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
 						>claim</button
 					>
 				{/if}
-			{:else if kind === 'roll'}
-				<p class="mb-3 text-sm">one free roll for bonus scraps.</p>
-				<div
-					class="flex h-24 items-center justify-center rounded-xl border-4 border-dashed border-black text-xl font-bold"
-				>
-					{rollShown ?? '?'}
-				</div>
-				<p class="mt-3 flex items-center gap-1 text-sm text-gray-600">
-					<Ticket size={14} /> + {claiming.reward.tickets} raffle {claiming.reward.tickets === 1
-						? 'ticket'
-						: 'tickets'}
-				</p>
-				<button
-					onclick={roll}
-					disabled={rolling || busy}
-					class="mt-4 w-full cursor-pointer rounded-full bg-black px-4 py-2 font-bold text-white transition-all hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
-					>{rolling ? 'rolling...' : 'roll'}</button
-				>
-			{:else}
-				<p class="mb-3 text-sm">you coded every day this week. that's the big one.</p>
-				<div class="rounded-xl border-4 border-black p-4 text-center">
-					<p class="flex items-center justify-center gap-2 text-3xl font-bold">
-						<Spool size={28} /> +100
-					</p>
-					<p class="mt-1 flex items-center justify-center gap-1 text-sm font-bold">
-						<Ticket size={14} /> + {claiming.reward.tickets} raffle {claiming.reward.tickets === 1
-							? 'ticket'
-							: 'tickets'}
-					</p>
-				</div>
-				<button
-					onclick={claimSimple}
-					disabled={busy}
-					class="mt-4 w-full cursor-pointer rounded-full bg-black px-4 py-2 font-bold text-white transition-all hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
-					>claim</button
-				>
-			{/if}
 
-			{#if claimError}
-				<p class="mt-3 rounded-lg bg-red-50 p-2 text-sm text-red-600">{claimError}</p>
-			{/if}
+				{#if claimError}
+					<p class="mt-3 rounded-lg bg-red-50 p-2 text-sm text-red-600">{claimError}</p>
+				{/if}
+			</div>
 		</div>
-	</div>
+	{/if}
 {/if}
 
 <style>

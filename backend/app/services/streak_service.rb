@@ -6,6 +6,7 @@ module StreakService
   HISTORY_WEEKS = 5
   REWARDS_START = Date.new(2026, 11, 17)
   HOUR_EVERY_DAY_START = Date.new(2026, 11, 23)
+  TICKETS_END = Date.new(2026, 12, 16)
   SPOOL = { kind: "spool", title: "shop slot item of your choice", tickets: 1 }.freeze
   ROLL = { kind: "roll", title: "random amount of scraps", tickets: 2 }.freeze
   WEEK = { kind: "week", title: "+100 scraps", tickets: 3, scraps: 100 }.freeze
@@ -128,6 +129,10 @@ module StreakService
       d >= HOUR_EVERY_DAY_START
     end
 
+    def tickets_on?(d)
+      d < TICKETS_END
+    end
+
     def needs_streak?(d, big)
       !hour_every_day?(d) || big[:kind] == WEEK[:kind]
     end
@@ -137,10 +142,10 @@ module StreakService
       return [] if d > t
       big = big_for(d)
       parts = []
-      parts << BASE if secs[d].to_i >= GOAL
+      parts << BASE if secs[d].to_i >= GOAL && tickets_on?(d)
       if secs[d].to_i >= BONUS
-        parts << HOUR if !big || hour_every_day?(d)
-        parts << big if big && (!needs_streak?(d, big) || weekly_run(d, secs) >= (d - week_start(d)).to_i + 1)
+        parts << HOUR if (!big || hour_every_day?(d)) && tickets_on?(d)
+        parts << (tickets_on?(d) ? big : big.merge(tickets: 0)) if big && (!needs_streak?(d, big) || weekly_run(d, secs) >= (d - week_start(d)).to_i + 1)
       end
       parts
     end
@@ -149,6 +154,7 @@ module StreakService
       return nil if d < REWARDS_START
       t = today
       big = big_for(d)
+      return nil unless big || tickets_on?(d)
       r = big || TICKET
       done = claims.key?(d) ? claims[d] : {}
       unlocked = parts_for(d, secs)
@@ -160,8 +166,9 @@ module StreakService
         next(possible ? "upcoming" : "lost") if d >= t
         "lost"
       end
-      slots = [{ slot: "base", kind: "ticket", state: slot_state.call(BASE[:kind], true) }]
-      slots << { slot: "bonus", kind: "ticket", state: slot_state.call(HOUR[:kind], true) } if !big || hour_every_day?(d)
+      slots = []
+      slots << { slot: "base", kind: "ticket", state: slot_state.call(BASE[:kind], true) } if tickets_on?(d)
+      slots << { slot: "bonus", kind: "ticket", state: slot_state.call(HOUR[:kind], true) } if (!big || hour_every_day?(d)) && tickets_on?(d)
       slots << { slot: "big", kind: big[:kind], state: slot_state.call(big[:kind], !needs_streak?(d, big) || monday(d) > monday(t) || alive?(secs)) } if big
       info = {
         kind: r[:kind],

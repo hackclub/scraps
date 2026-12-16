@@ -136,21 +136,9 @@ class ShopController < ApplicationController
     render_json({ success: true })
   end
 
-  ACTIVE_GACHAPONS_PER_WEEK = 3
-
   def gachapons
     conn = ActiveRecord::Base.connection
-    all_gachapons = conn.select_all("SELECT * FROM shop_gachapons ORDER BY created_at ASC").to_a
-    return render_json([]) if all_gachapons.empty?
-
-    week_start = Date.current.beginning_of_week
-    active_ids = Rails.cache.fetch("shop:gachapons:weekly:#{week_start}", expires_in: 1.week) do
-      ids = all_gachapons.map { |g| g["id"].to_i }
-      seed = Digest::MD5.hexdigest(week_start.to_s).to_i(16) % (2**31)
-      ids.shuffle(random: Random.new(seed)).first(ACTIVE_GACHAPONS_PER_WEEK)
-    end
-
-    gachapons = all_gachapons.select { |g| active_ids.include?(g["id"].to_i) }
+    gachapons = conn.select_all("SELECT * FROM shop_gachapons ORDER BY created_at ASC").to_a
     return render_json([]) if gachapons.empty?
 
     gachapon_ids = gachapons.map { |g| g["id"].to_i }
