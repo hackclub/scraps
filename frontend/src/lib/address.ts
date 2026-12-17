@@ -111,3 +111,17 @@ export function findAddressConflicts(
 		];
 	});
 }
+
+export function formatPasteLine(
+	a: {
+		[K in keyof ShippingAddress]?: string | null;
+	},
+	extra: { phone?: string | null; email?: string | null } = {}
+): string {
+	const name = [a.firstName, a.lastName].filter(Boolean).join(' ');
+	const stateZip = [a.state, a.postalCode].filter(Boolean).join(' ');
+	return [name, a.address1, a.address2, a.city, stateZip, a.country, extra.phone, extra.email]
+		.map((v) => (v ?? '').trim())
+		.filter(Boolean)
+		.join(', ');
+}

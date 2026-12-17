@@ -27,6 +27,8 @@
 	import { getUser } from '$lib/auth-client';
 	import { API_URL } from '$lib/config';
 	import CopyableFields from '$lib/components/admin/CopyableFields.svelte';
+	import CopyLine from '$lib/components/admin/CopyLine.svelte';
+	import { formatPasteLine } from '$lib/address';
 	import { formatHours } from '$lib/utils';
 	import { t } from '$lib/i18n';
 	import LetterButton from '$lib/components/admin/LetterButton.svelte';
@@ -884,6 +886,12 @@
 										['country', address.country],
 										['phone', address.phone]
 									]}
+								/>
+								<CopyLine
+									value={formatPasteLine(address, {
+										phone: address.phone,
+										email: targetUser?.email
+									})}
 								/>
 							</div>
 						{:else if !addressError}

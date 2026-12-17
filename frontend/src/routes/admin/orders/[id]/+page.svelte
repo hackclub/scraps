@@ -20,6 +20,7 @@
 	import { getUser, requireLogin } from '$lib/auth-client';
 	import { API_URL } from '$lib/config';
 	import CopyableFields from '$lib/components/admin/CopyableFields.svelte';
+	import CopyLine from '$lib/components/admin/CopyLine.svelte';
 	import { showToast } from '$lib/stores';
 	import { t } from '$lib/i18n';
 	import { safeUrl } from '$lib/safeUrl';
@@ -31,6 +32,7 @@
 		parseShippingAddress,
 		addressKey,
 		formatAddressLine,
+		formatPasteLine,
 		orderVerb,
 		findAddressConflicts
 	} from '$lib/address';
@@ -657,6 +659,12 @@
 											['phone', order.phone || addr.phone],
 											['email', order.email]
 										]}
+									/>
+									<CopyLine
+										value={formatPasteLine(addr, {
+											phone: order.phone || addr.phone,
+											email: order.email
+										})}
 									/>
 								</div>
 							{:else if order.orderType === 'win'}
