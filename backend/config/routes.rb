@@ -121,6 +121,12 @@ Rails.application.routes.draw do
     put "entries/:week", to: "raffle#update"
   end
 
+  scope :showntell do
+    get  "/", to: "showntell#show"
+    post "/", to: "showntell#create"
+    post "votes/:project_id", to: "showntell#vote"
+  end
+
   # Hackatime
   scope :hackatime do
     get "projects", to: "hackatime#projects"

@@ -5,11 +5,6 @@
 	import {
 		Check,
 		X,
-		Package,
-		Clock,
-		Truck,
-		CheckCircle,
-		XCircle,
 		Trash2,
 		ArrowLeft,
 		ShieldAlert,
@@ -26,6 +21,7 @@
 	import { safeUrl } from '$lib/safeUrl';
 	import FulfillFewModal from '$lib/components/admin/FulfillFewModal.svelte';
 	import QuantityBadge from '$lib/components/admin/QuantityBadge.svelte';
+	import OrderStatusBadge from '$lib/components/admin/OrderStatusBadge.svelte';
 	import LetterButton from '$lib/components/admin/LetterButton.svelte';
 	import {
 		type ShippingAddress,
@@ -484,40 +480,6 @@
 			minute: '2-digit'
 		});
 	}
-
-	function getStatusIcon(status: string) {
-		switch (status) {
-			case 'pending':
-				return Clock;
-			case 'processing':
-				return Package;
-			case 'shipped':
-				return Truck;
-			case 'delivered':
-				return CheckCircle;
-			case 'cancelled':
-				return XCircle;
-			default:
-				return Clock;
-		}
-	}
-
-	function getStatusColor(status: string) {
-		switch (status) {
-			case 'pending':
-				return 'bg-yellow-100 text-yellow-700 border-yellow-600';
-			case 'processing':
-				return 'bg-blue-100 text-blue-700 border-blue-600';
-			case 'shipped':
-				return 'bg-purple-100 text-purple-700 border-purple-600';
-			case 'delivered':
-				return 'bg-green-100 text-green-700 border-green-600';
-			case 'cancelled':
-				return 'bg-red-100 text-red-700 border-red-600';
-			default:
-				return 'bg-gray-100 text-gray-700 border-gray-600';
-		}
-	}
 </script>
 
 <svelte:head>
@@ -538,7 +500,6 @@
 	{:else if notFound || !order}
 		<div class="py-12 text-center text-gray-500">order not found</div>
 	{:else}
-		{@const StatusIcon = getStatusIcon(order.status)}
 		<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
 			<div
 				class="overflow-hidden rounded-3xl border-4 {order.hackatimeBanned
@@ -574,14 +535,7 @@
 						</div>
 					</div>
 					<div class="flex shrink-0 flex-wrap items-center gap-2">
-						<span
-							class="inline-flex items-center gap-1 rounded-full border-2 px-2 py-0.5 text-xs font-bold {getStatusColor(
-								order.status
-							)}"
-						>
-							<StatusIcon size={12} />
-							{order.status}
-						</span>
+						<OrderStatusBadge status={order.status} isFulfilled={order.isFulfilled} />
 						{#if order.isFulfilled}
 							<span
 								class="inline-flex items-center gap-1 rounded-full border-2 border-green-600 bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700"
@@ -872,7 +826,6 @@
 				{:else}
 					<ul class="flex flex-col gap-2">
 						{#each order.otherOrders as other (other.id)}
-							{@const OtherIcon = getStatusIcon(other.status)}
 							<li
 								class="rounded-xl border-2 p-2 {isOpen(other)
 									? 'border-black'
@@ -895,14 +848,7 @@
 									<QuantityBadge quantity={other.quantity} />
 								</div>
 								<div class="mt-2 flex flex-wrap items-center gap-1">
-									<span
-										class="inline-flex items-center gap-1 rounded-full border-2 px-2 py-0.5 text-xs font-bold {getStatusColor(
-											other.status
-										)}"
-									>
-										<OtherIcon size={12} />
-										{other.status}
-									</span>
+									<OrderStatusBadge status={other.status} isFulfilled={other.isFulfilled} />
 									{#if other.isFulfilled}
 										<span
 											class="inline-flex items-center gap-1 rounded-full border-2 border-green-600 bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700"

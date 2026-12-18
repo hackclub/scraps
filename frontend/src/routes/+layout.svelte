@@ -1,6 +1,7 @@
 <script lang="ts">
 	import './layout.css';
 	import { page } from '$app/stores';
+	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import favicon from '$lib/assets/favicon.ico';
 	import Navbar from '$lib/components/Navbar.svelte';
@@ -12,6 +13,7 @@
 	import { handleNavigation, prefetchUserData, onboardingSandbox } from '$lib/stores';
 	import { getUser, type User } from '$lib/auth-client';
 	import { installEmojiAutocomplete } from '$lib/emoji';
+	import { claimShowntellVisit } from '$lib/showntellVisit';
 
 	let { children } = $props();
 
@@ -26,6 +28,12 @@
 			handleNavigation(currentPath);
 			previousPath = currentPath;
 		}
+	});
+
+	$effect(() => {
+		const path = $page.url.pathname;
+		if (!user?.tutorialCompleted || $onboardingSandbox !== null) return;
+		if (claimShowntellVisit(user.id, path)) goto('/showntell', { replaceState: true });
 	});
 
 	let hideNavbar = $derived($page.url.pathname.startsWith('/auth/error'));

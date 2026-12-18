@@ -11,6 +11,7 @@ export default {
 		shop: 'shop',
 		refinery: 'refinery',
 		explore: 'explore',
+		showntell: 'show n tell',
 		logout: 'logout',
 		info: 'info',
 		reviews: 'reviews',
@@ -501,31 +502,28 @@ export default {
 		endsNotice: 'scraps ends on december 15! ship your projects and spend your scraps before then.',
 		whatIsScraps: 'what is scraps?',
 		whatIsScrapsAnswer:
-			"scraps is a hack club program where you ship any coding, hardware or cad project and earn scraps for it. spend your scraps in the shop to try your luck at random awesome prizes from hack club hq! scraps runs until december 15.",
+			'scraps is a hack club program where you ship any coding, hardware or cad project and earn scraps for it. spend your scraps in the shop to try your luck at random awesome prizes from hack club hq! scraps runs until december 15.',
 		isThisGambling: "isn't this gambling?",
 		isThisGamblingAnswer:
 			"by definition, yes. that's why the refinery exists: you can boost any item to 100% and get it with certainty, as long as you put in the full hours for it instead of rolling at the lower odds. rolling early is your choice, and a roll can't be taken back, so we recommend doing the full hours. we do <strong>not</strong> encourage gambling in real life.",
 		howDoIEarnScraps: 'how do i earn scraps? what are the rates?',
-		howDoIEarnScrapsAnswer:
-			`you earn 64 scraps per approved hour. reviewers give your project a score based on how cool it is, which multiplies your payout. after approval you can also roll a payout multiplier to boost it further. connect your <a href="https://hackatime.hackclub.com" target="_blank" rel="noopener noreferrer" class="underline hover:no-underline">hackatime</a> account to track your hours automatically.`,
+		howDoIEarnScrapsAnswer: `you earn 64 scraps per approved hour. reviewers give your project a score based on how cool it is, which multiplies your payout. after approval you can also roll a payout multiplier to boost it further. connect your <a href="https://hackatime.hackclub.com" target="_blank" rel="noopener noreferrer" class="underline hover:no-underline">hackatime</a> account to track your hours automatically.`,
 		whatIsHackatime: 'what is hackatime?',
-		whatIsHackatimeAnswer:
-			`<a href="https://hackatime.hackclub.com" target="_blank" rel="noopener noreferrer" class="underline hover:no-underline">hackatime</a> is hack club's time tracking tool that automatically logs your coding hours. connect it to your projects so we can see how much time you've spent building.`,
+		whatIsHackatimeAnswer: `<a href="https://hackatime.hackclub.com" target="_blank" rel="noopener noreferrer" class="underline hover:no-underline">hackatime</a> is hack club's time tracking tool that automatically logs your coding hours. connect it to your projects so we can see how much time you've spent building.`,
 		canISubmitAnyProject: 'what projects can i work on?',
-		canISubmitAnyProjectAnswer:
-			`anything you want! there's no theme or limit: coding, hardware or cad all count, as long as it's ship-worthy and follows the <a href="https://hackclub.com/conduct/" target="_blank" rel="noopener noreferrer" class="underline hover:no-underline">code of conduct</a>. projects need a repo, a description and hours tracked with <a href="https://hackatime.hackclub.com" target="_blank" rel="noopener noreferrer" class="underline hover:no-underline">hackatime</a>.`,
+		canISubmitAnyProjectAnswer: `anything you want! there's no theme or limit: coding, hardware or cad all count, as long as it's ship-worthy and follows the <a href="https://hackclub.com/conduct/" target="_blank" rel="noopener noreferrer" class="underline hover:no-underline">code of conduct</a>. projects need a repo, a description and hours tracked with <a href="https://hackatime.hackclub.com" target="_blank" rel="noopener noreferrer" class="underline hover:no-underline">hackatime</a>.`,
 		howDoesShopWork: 'what do you mean by "try your luck"?',
 		howDoesShopWorkAnswer:
 			"every item in the shop has a win chance based on how rare, expensive or niche it is. when you roll for an item you're betting your scraps, and you may or may not win it. that's why items cost relatively few hours. each roll on the same item costs a bit more than the last one.",
 		whatIsRefinery: 'what is the refinery?',
 		whatIsRefineryAnswer:
-			"the refinery lets you spend extra scraps to boost your chance of winning an item. each upgrade is cheaper than the last and adds the same percentage. you can max an item out to 100% to guarantee it, and you can undo upgrades at any time.",
+			'the refinery lets you spend extra scraps to boost your chance of winning an item. each upgrade is cheaper than the last and adds the same percentage. you can max an item out to 100% to guarantee it, and you can undo upgrades at any time.',
 		whatIfIWin: 'what happens when i win an item?',
 		whatIfIWinAnswer:
 			"your refinery upgrades for that item are removed and the item's base win chance is halved for you, so winning the same item again is harder.",
 		whatIfILoseRoll: 'what happens if i lose a roll?',
 		whatIfILoseRollAnswer:
-			"you get a random consolation prize, and your refinery upgrades are kept so you can try again.",
+			'you get a random consolation prize, and your refinery upgrades are kept so you can try again.',
 		howLongDoesReviewTake: 'how long does review take?',
 		howLongDoesReviewTakeAnswer:
 			"reviews usually take a few days. you'll be notified when your project is approved.",
@@ -534,10 +532,9 @@ export default {
 			"no. a project can only be submitted to one ysws program. you can keep working on a project that was submitted to another program, but only hours worked after august 1st count, and hours from the earlier submission don't.",
 		aiUsage: 'can i use ai in my project?',
 		aiUsageAnswer:
-			"you can use ai to help you, but you must build the project yourself. no vibe-coding. hours logged as ai coding on hackatime only count for a third, and reviewers may adjust hours further based on how much ai was used (tab completion counts much less than generated code). projects using ai-generated images or cad models, or code generated with no real input from you, will be rejected.",
+			'you can use ai to help you, but you must build the project yourself. no vibe-coding. hours logged as ai coding on hackatime only count for a third, and reviewers may adjust hours further based on how much ai was used (tab completion counts much less than generated code). projects using ai-generated images or cad models, or code generated with no real input from you, will be rejected.',
 		howDoIGetStarted: 'how do i get started?',
-		howDoIGetStartedAnswer:
-			`sign in with your hack club account, connect <a href="https://hackatime.hackclub.com" target="_blank" rel="noopener noreferrer" class="underline hover:no-underline">hackatime</a>, and start building! when you're ready, submit your project for review. once approved, you'll receive scraps based on your hours.`,
+		howDoIGetStartedAnswer: `sign in with your hack club account, connect <a href="https://hackatime.hackclub.com" target="_blank" rel="noopener noreferrer" class="underline hover:no-underline">hackatime</a>, and start building! when you're ready, submit your project for review. once approved, you'll receive scraps based on your hours.`,
 		stillHaveQuestions: 'still have questions?',
 		reachOutOnSlack: 'reach out to us on the hack club slack in the',
 		scrapsHelpChannel: '#scraps-help',

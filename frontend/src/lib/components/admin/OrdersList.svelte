@@ -3,20 +3,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import {
-		Check,
-		X,
-		Package,
-		Clock,
-		Truck,
-		CheckCircle,
-		XCircle,
-		Search,
-		Download,
-		Square,
-		SquareCheck,
-		Mail
-	} from '@lucide/svelte';
+	import { Check, X, Package, Search, Download, Square, SquareCheck, Mail } from '@lucide/svelte';
 	import { getUser, requireLogin } from '$lib/auth-client';
 	import { API_URL } from '$lib/config';
 	import { showToast } from '$lib/stores';
@@ -25,6 +12,7 @@
 	import { downloadLetterLabels } from '$lib/letterLabels';
 	import ItemSuggestionsButton from './ItemSuggestionsButton.svelte';
 	import QuantityBadge from './QuantityBadge.svelte';
+	import OrderStatusBadge from './OrderStatusBadge.svelte';
 	import ResyncAddressesButton from './ResyncAddressesButton.svelte';
 
 	let { hq = false }: { hq?: boolean } = $props();
@@ -459,40 +447,6 @@
 			minute: '2-digit'
 		});
 	}
-
-	function getStatusIcon(status: string) {
-		switch (status) {
-			case 'pending':
-				return Clock;
-			case 'processing':
-				return Package;
-			case 'shipped':
-				return Truck;
-			case 'delivered':
-				return CheckCircle;
-			case 'cancelled':
-				return XCircle;
-			default:
-				return Clock;
-		}
-	}
-
-	function getStatusColor(status: string) {
-		switch (status) {
-			case 'pending':
-				return 'bg-yellow-100 text-yellow-700 border-yellow-600';
-			case 'processing':
-				return 'bg-blue-100 text-blue-700 border-blue-600';
-			case 'shipped':
-				return 'bg-purple-100 text-purple-700 border-purple-600';
-			case 'delivered':
-				return 'bg-green-100 text-green-700 border-green-600';
-			case 'cancelled':
-				return 'bg-red-100 text-red-700 border-red-600';
-			default:
-				return 'bg-gray-100 text-gray-700 border-gray-600';
-		}
-	}
 </script>
 
 <svelte:head>
@@ -704,7 +658,6 @@
 	{:else}
 		<div class="flex flex-col gap-3">
 			{#each filteredOrders as order}
-				{@const StatusIcon = getStatusIcon(order.status)}
 				<button
 					onclick={(e) => (selecting ? toggleSelected(order.id) : openOrder(e, order.id))}
 					onauxclick={(e) => openOrder(e, order.id)}
@@ -762,14 +715,7 @@
 
 					<div class="flex shrink-0 flex-col items-end gap-1.5">
 						<div class="flex items-center gap-2">
-							<span
-								class="inline-flex items-center gap-1 rounded-full border-2 px-2 py-0.5 text-xs font-bold {getStatusColor(
-									order.status
-								)}"
-							>
-								<StatusIcon size={12} />
-								{order.status}
-							</span>
+							<OrderStatusBadge status={order.status} isFulfilled={order.isFulfilled} />
 							{#if order.isFulfilled}
 								<span
 									class="inline-flex items-center gap-1 rounded-full border-2 border-green-600 bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700"

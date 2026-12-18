@@ -440,8 +440,8 @@
 						</h3>
 						<p class="text-sm text-gray-500">
 							{exploreEnabled
-								? 'on: everyone can browse shipped and in-review projects'
-								: 'off: only admins can see explore'}
+								? 'on: everyone with the link can browse shipped and in-review projects (not in the navbar)'
+								: 'off: only admins can open /explore (not in the navbar)'}
 						</p>
 					</div>
 					<button
