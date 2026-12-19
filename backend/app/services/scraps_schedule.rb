@@ -1,7 +1,7 @@
 module ScrapsSchedule
   ZONE = ActiveSupport::TimeZone["America/New_York"]
   PROJECTS_CLOSE_AT = ZONE.parse("2026-12-16 23:59:59")
-  SHIP_CLOSE_AT = ZONE.parse("2026-12-18 23:59:59")
+  SHIP_CLOSE_AT = ZONE.parse("2026-12-19 23:59:59")
   RESHIP_CLOSE_AT = ZONE.parse("2026-12-22 23:59:59")
   SHOP_CLOSE_AT = ZONE.parse("2026-12-25 23:59:59")
 
@@ -28,9 +28,9 @@ module ScrapsSchedule
 
   def self.submit_block_reason(conn, project)
     return nil if shipping_open?
-    return "Shipping closed on Dec 18 and resubmissions closed on Dec 22." if Time.current > RESHIP_CLOSE_AT
+    return "Shipping closed on Dec 19 and resubmissions closed on Dec 22." if Time.current > RESHIP_CLOSE_AT
 
-    not_eligible = "Shipping closed on Dec 18. Only a project that was submitted before then and got rejected can be resubmitted, once, until Dec 22."
+    not_eligible = "Shipping closed on Dec 19. Only a project that was submitted before then and got rejected can be resubmitted, once, until Dec 22."
     return not_eligible unless project["status"] == "in_progress"
 
     project_id = project["id"].to_i
