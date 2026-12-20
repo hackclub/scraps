@@ -515,9 +515,25 @@ class AdminController < ApplicationController
     return render_json({ error: "Cannot review a deleted project" }) if project["deleted"].to_i == 1
     return render_json({ error: "Project is not marked for review" }) unless project["status"] == "waiting_for_review"
 
-    if action == "approved" && project["github_url"].present?
-      dupe = conn.select_one("SELECT id FROM projects WHERE github_url = #{conn.quote(project['github_url'])} AND status = 'shipped' AND (deleted = 0 OR deleted IS NULL) AND user_id != #{project['user_id'].to_i} LIMIT 1")
-      return render_json({ error: "A shipped project with this Code URL already exists (from another user).", duplicate_code_url: true }) if dupe
+    allow_duplicate_code_url = ActiveModel::Type::Boolean.new.cast(params[:allowDuplicateCodeUrl])
+    if action == "approved" && project["github_url"].present? && !allow_duplicate_code_url
+      dupes = conn.select_all(<<~SQL).to_a
+        SELECT p.id, p.name, u.username
+        FROM projects p
+        INNER JOIN users u ON u.id = p.user_id
+        WHERE p.github_url = #{conn.quote(project['github_url'])}
+          AND p.status = 'shipped'
+          AND (p.deleted = 0 OR p.deleted IS NULL)
+          AND p.user_id != #{project['user_id'].to_i}
+        ORDER BY p.id
+      SQL
+      if dupes.any?
+        return render_json({
+          error: "A shipped project with this Code URL already exists (from another user).",
+          duplicate_code_url: true,
+          duplicate_projects: dupes.map { |d| { id: d["id"].to_i, name: d["name"], username: d["username"] } }
+        })
+      end
     end
 
     conn.execute(<<~SQL)

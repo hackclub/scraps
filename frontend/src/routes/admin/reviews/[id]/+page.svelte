@@ -249,6 +249,7 @@
 
 	let confirmAction = $state<'approved' | 'denied' | 'permanently_rejected' | null>(null);
 	let errorModal = $state<string | null>(null);
+	let duplicateProjects = $state<{ id: number; name: string; username: string | null }[]>([]);
 	let rejectionReason = $state('');
 
 	let projectId = $derived(page.params.id);
@@ -361,7 +362,7 @@
 		confirmAction = null;
 	}
 
-	async function submitReview(action = confirmAction) {
+	async function submitReview(action = confirmAction, allowDuplicateCodeUrl = false) {
 		if (!action) return;
 		if (!feedbackForAuthor.trim() && action !== 'permanently_rejected') {
 			error = 'Feedback for author is required';
@@ -391,6 +392,7 @@
 					hoursOverride: hoursOverride !== undefined ? hoursOverride : undefined,
 					reviewerScore: action === 'approved' ? reviewerScore : undefined,
 					isReship,
+					allowDuplicateCodeUrl,
 					userInternalNotes: userInternalNotes || undefined,
 					projectInternalNotes: projectInternalNotes,
 					rejectionReason:
@@ -401,6 +403,10 @@
 			});
 
 			const data = await response.json();
+			if (data.duplicateCodeUrl) {
+				duplicateProjects = data.duplicateProjects;
+				return;
+			}
 			if (data.error) {
 				errorModal = data.error;
 				throw new Error(data.error);
@@ -408,6 +414,7 @@
 
 			goto('/admin/reviews');
 		} catch (e) {
+			duplicateProjects = [];
 			error = e instanceof Error ? e.message : 'Failed to submit review';
 		} finally {
 			submitting = false;
@@ -1353,6 +1360,58 @@
 							: 'bg-red-600 text-white'}"
 				>
 					{submitting ? 'submitting...' : getActionLabel(confirmAction)}
+				</button>
+			</div>
+		</div>
+	</div>
+{/if}
+
+{#if duplicateProjects.length > 0}
+	<div
+		class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+		onclick={(e) => e.target === e.currentTarget && !submitting && (duplicateProjects = [])}
+		onkeydown={(e) => e.key === 'Escape' && !submitting && (duplicateProjects = [])}
+		role="dialog"
+		tabindex="-1"
+	>
+		<div class="w-full max-w-md rounded-2xl border-4 border-black bg-white p-6">
+			<div class="mb-4 flex items-center gap-3">
+				<AlertTriangle size={28} class="shrink-0 text-yellow-600" />
+				<h2 class="text-2xl font-bold">code url already shipped</h2>
+			</div>
+			<p class="mb-3 text-gray-700">this code url was already shipped by someone else:</p>
+			<ul class="mb-4 space-y-2">
+				{#each duplicateProjects as duplicate (duplicate.id)}
+					<li>
+						<a
+							href="/admin/projects/{duplicate.id}"
+							target="_blank"
+							rel="noopener noreferrer"
+							class="font-bold break-words underline">{duplicate.name}</a
+						>
+						<span class="text-gray-500">by {duplicate.username ?? 'unknown'}</span>
+					</li>
+				{/each}
+			</ul>
+			<p class="mb-6 text-gray-700">
+				only approve if they worked on it together. this person will be paid for the {formatHours(
+					effectiveHours
+				)}h you're approving.
+			</p>
+			<div class="flex gap-3">
+				<button
+					onclick={() => (duplicateProjects = [])}
+					disabled={submitting}
+					class="flex-1 cursor-pointer rounded-full border-4 border-black px-4 py-2 font-bold transition-all duration-200 hover:border-dashed disabled:opacity-50"
+				>
+					{$t.common.cancel}
+				</button>
+				<button
+					onclick={() => submitReview('approved', true)}
+					disabled={submitting}
+					class="flex-1 cursor-pointer rounded-full border-4 border-black bg-green-600 px-4 py-2 font-bold text-white transition-all duration-200 hover:border-dashed disabled:cursor-not-allowed disabled:opacity-50"
+				>
+					{submitting ? 'submitting...' : 'approve anyway'}
 				</button>
 			</div>
 		</div>
