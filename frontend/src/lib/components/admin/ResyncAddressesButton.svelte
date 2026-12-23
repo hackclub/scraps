@@ -110,8 +110,8 @@
 				<p class="mb-4 text-sm text-gray-600">
 					gets the latest address of {people.length}
 					{people.length === 1 ? 'person' : 'people'} from hack club auth and puts it on all their unfulfilled
-					orders, HQ ones too. this replaces the address saved on those orders and can't be undone. fulfilled
-					orders don't change.
+					orders. this replaces the address saved on those orders and can't be undone. fulfilled orders
+					don't change.
 				</p>
 			{/if}
 			<div class="flex gap-2">

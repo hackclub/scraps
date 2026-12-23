@@ -43,7 +43,6 @@
 		gachaponOnly?: boolean;
 		consolationPrize?: boolean;
 		hidden?: boolean;
-		hq?: boolean;
 		createdAt: string;
 		updatedAt: string;
 	}
@@ -156,7 +155,6 @@
 	let formSizeVariants = $state<{ name: string; count: number }[]>([]);
 	type ItemClass = 'regular' | 'gachapon' | 'consolation';
 	let formItemClass = $state<ItemClass>('regular');
-	let formHq = $state(false);
 
 	function itemClassOf(item: ShopItem): ItemClass {
 		if (item.consolationPrize) return 'consolation';
@@ -809,7 +807,6 @@
 		formInternalShopLink = '';
 		formSizeVariants = [];
 		formItemClass = 'regular';
-		formHq = false;
 		formError = null;
 		showDetailedEV = false;
 		showModal = true;
@@ -838,7 +835,6 @@
 		formInternalShopLink = item.internalShopLink ?? '';
 		formSizeVariants = item.sizeVariants ? item.sizeVariants.map((v) => ({ ...v })) : [];
 		formItemClass = itemClassOf(item);
-		formHq = item.hq ?? false;
 		formError = null;
 		showDetailedEV = false;
 		showModal = true;
@@ -884,7 +880,6 @@
 					internalShopLink: formInternalShopLink.trim(),
 					gachaponOnly: formItemClass === 'gachapon',
 					consolationPrize: formItemClass === 'consolation',
-					hq: formHq,
 					sizeVariants: formIsApparel ? formSizeVariants.filter((v) => v.name.trim()) : []
 				})
 			});
@@ -1068,12 +1063,6 @@
 											<span
 												class="rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-bold text-yellow-700"
 												>consolation prize</span
-											>
-										{/if}
-										{#if item.hq}
-											<span
-												class="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-700"
-												>HQ</span
 											>
 										{/if}
 										{#if ev.isUnderpriced}
@@ -1522,16 +1511,6 @@
 						</label>
 					</div>
 				</div>
-
-				<label class="flex cursor-pointer items-start gap-2">
-					<input type="checkbox" bind:checked={formHq} class="mt-0.5 cursor-pointer" />
-					<span class="text-sm">
-						<span class="font-bold">sent from HQ</span>
-						<span class="block text-xs text-gray-500">
-							orders for this item show on the HQ orders page instead of the normal orders page
-						</span>
-					</span>
-				</label>
 
 				{#if formMonetaryValue > 0}
 					<div

@@ -10,7 +10,8 @@
 		ShieldAlert,
 		ListChecks,
 		Mail,
-		Undo2
+		Undo2,
+		Clock
 	} from '@lucide/svelte';
 	import { getUser, requireLogin } from '$lib/auth-client';
 	import { API_URL } from '$lib/config';
@@ -55,7 +56,7 @@
 		itemId: number;
 		itemName: string;
 		itemImage: string;
-		hq: boolean;
+		laterReason: string | null;
 		currentAddress: ShippingAddress | null;
 		userId: number;
 		username: string;
@@ -77,7 +78,7 @@
 		createdAt: string;
 		itemName: string;
 		itemImage: string;
-		hq: boolean;
+		laterReason: string | null;
 	}
 
 	function keyOf(raw: string | null): string {
@@ -107,6 +108,9 @@
 	let userNoteLoading = $state(false);
 	let confirmDelete = $state(false);
 	let confirmReason = $state('');
+	let showLater = $state(false);
+	let laterInput = $state('');
+	let laterLoading = $state(false);
 	let confirmUndo = $state(false);
 	let undoMessage = $state('');
 	let undoPreview = $state<{
@@ -130,11 +134,17 @@
 		return !o.isFulfilled && !['cancelled', 'deleted'].includes(o.status);
 	}
 
+	function isReady(o: { isFulfilled: boolean; status: string; laterReason: string | null }) {
+		return isOpen(o) && !o.laterReason;
+	}
+
 	let openOthers = $derived(order ? order.otherOrders.filter(isOpen) : []);
 	let openCount = $derived(openOthers.length + (order && isOpen(order) ? 1 : 0));
 	let sameAddressOthers = $derived(
 		order
-			? openOthers.filter((o) => keyOf(o.shippingAddress) === keyOf(order!.shippingAddress))
+			? openOthers.filter(
+					(o) => isReady(o) && keyOf(o.shippingAddress) === keyOf(order!.shippingAddress)
+				)
 			: []
 	);
 	let differentAddressOthers = $derived(
@@ -142,10 +152,10 @@
 			? openOthers.filter((o) => keyOf(o.shippingAddress) !== keyOf(order!.shippingAddress))
 			: []
 	);
-	let bulkCount = $derived(sameAddressOthers.length + (order && isOpen(order) ? 1 : 0));
+	let bulkCount = $derived(sameAddressOthers.length + (order && isReady(order) ? 1 : 0));
 	let bulkItems = $derived(
 		sameAddressOthers.reduce((sum, o) => sum + o.quantity, 0) +
-			(order && isOpen(order) ? order.quantity : 0)
+			(order && isReady(order) ? order.quantity : 0)
 	);
 	let fulfillOptions = $derived(
 		order
@@ -172,7 +182,7 @@
 
 	onMount(async () => {
 		try {
-			ordersListUrl = localStorage.getItem('admin-orders-list-url') ?? '/admin/orders';
+			ordersListUrl = localStorage.getItem('admin-orders-url') ?? '/admin/orders';
 		} catch {}
 		user = await getUser();
 		if (!user) {
@@ -220,14 +230,14 @@
 	function noteToSend(): string | undefined {
 		if (!order) return undefined;
 		const note = userNoteInput.trim();
-		if (isOpen(order)) return note;
+		if (isReady(order)) return note;
 		return note && note !== (order.userNote ?? '').trim() ? note : undefined;
 	}
 
 	function fulfillAll() {
 		if (!order) return;
 		fulfillBatch(
-			[...(isOpen(order) ? [order.id] : []), ...sameAddressOthers.map((o) => o.id)],
+			[...(isReady(order) ? [order.id] : []), ...sameAddressOthers.map((o) => o.id)],
 			noteToSend()
 		);
 	}
@@ -337,6 +347,39 @@
 			showToast('failed to update order', 'error');
 		} finally {
 			actionLoading = false;
+		}
+	}
+
+	function openLater() {
+		laterInput = order?.laterReason ?? '';
+		showLater = true;
+	}
+
+	async function saveLater(reason: string) {
+		if (!order || laterLoading) return;
+		laterLoading = true;
+		try {
+			const response = await fetch(`${API_URL}/admin/orders/${order.id}/later`, {
+				method: 'PATCH',
+				headers: { 'Content-Type': 'application/json' },
+				credentials: 'include',
+				body: JSON.stringify({ reason })
+			});
+			const data = await response.json().catch(() => ({}));
+			if (response.ok) {
+				order.laterReason = data.laterReason ?? null;
+				showLater = false;
+				showToast(
+					order.laterReason ? 'moved to fulfill later' : 'moved back to pending',
+					'success'
+				);
+			} else {
+				showToast(data.error || 'failed to update order', 'error');
+			}
+		} catch (_e) {
+			showToast('failed to update order', 'error');
+		} finally {
+			laterLoading = false;
 		}
 	}
 
@@ -566,6 +609,29 @@
 						</p>
 					{/if}
 
+					{#if order.laterReason && isOpen(order)}
+						<div class="mb-4 rounded-xl border-2 border-blue-600 bg-blue-50 p-3 text-blue-800">
+							<p class="text-xs font-bold uppercase">fulfill later</p>
+							<p class="font-bold break-words whitespace-pre-wrap">{order.laterReason}</p>
+							<div class="mt-2 flex flex-wrap gap-2 text-xs font-bold">
+								<button
+									onclick={openLater}
+									disabled={laterLoading}
+									class="cursor-pointer rounded-full border-2 border-blue-600 px-3 py-1 hover:border-dashed disabled:cursor-not-allowed disabled:opacity-50"
+								>
+									edit reason
+								</button>
+								<button
+									onclick={() => saveLater('')}
+									disabled={laterLoading}
+									class="cursor-pointer rounded-full border-2 border-blue-600 px-3 py-1 hover:border-dashed disabled:cursor-not-allowed disabled:opacity-50"
+								>
+									move back to pending
+								</button>
+							</div>
+						</div>
+					{/if}
+
 					<div class="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
 						<div class="min-w-0 flex-1 text-sm">
 							{#if order.notes}
@@ -736,6 +802,16 @@
 									{/if}
 								</button>
 							{/if}
+							{#if isReady(order)}
+								<button
+									onclick={openLater}
+									disabled={actionLoading || bulkLoading}
+									class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border-4 border-black px-4 py-2 font-bold transition-all duration-200 hover:border-dashed disabled:cursor-not-allowed disabled:opacity-50"
+								>
+									<Clock size={16} />
+									fulfill later
+								</button>
+							{/if}
 							{#if fulfillOptions.length > 1}
 								<button
 									onclick={() => (showFulfillFew = true)}
@@ -857,6 +933,13 @@
 											fulfilled
 										</span>
 									{/if}
+									{#if other.laterReason && isOpen(other)}
+										<span
+											class="rounded-xl border-2 border-blue-600 bg-blue-100 px-2 py-0.5 text-xs font-bold break-words text-blue-700"
+										>
+											later: {other.laterReason}
+										</span>
+									{/if}
 									{#if isOpen(other) && keyOf(other.shippingAddress) !== keyOf(order.shippingAddress)}
 										<span
 											class="rounded-full border-2 border-yellow-600 bg-yellow-100 px-2 py-0.5 text-xs font-bold text-yellow-700"
@@ -894,6 +977,52 @@
 		onconfirm={fulfillBatch}
 		onclose={() => (showFulfillFew = false)}
 	/>
+{/if}
+
+{#if showLater && order}
+	<div
+		class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+		onclick={(e) => e.target === e.currentTarget && (showLater = false)}
+		onkeydown={(e) => e.key === 'Escape' && (showLater = false)}
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="later-title"
+		tabindex="-1"
+	>
+		<div class="w-full max-w-md rounded-2xl border-4 border-black bg-white p-6">
+			<h2 id="later-title" class="mb-2 text-2xl font-bold">fulfill later</h2>
+			<p class="mb-4 text-sm text-gray-600">
+				moves this order out of pending and into the "fulfill later" tab. only admins see the
+				reason.
+			</p>
+			<label for="later-reason" class="mb-1 block text-sm font-bold">reason</label>
+			<textarea
+				id="later-reason"
+				bind:value={laterInput}
+				disabled={laterLoading}
+				rows="3"
+				maxlength="500"
+				placeholder="e.g. fulfill when i'm back"
+				class="mb-4 w-full rounded-lg border-2 border-black px-3 py-2 text-sm placeholder:text-gray-400 focus:border-dashed focus:outline-none"
+			></textarea>
+			<div class="flex gap-3">
+				<button
+					onclick={() => (showLater = false)}
+					disabled={laterLoading}
+					class="flex-1 cursor-pointer rounded-full border-4 border-black px-4 py-2 font-bold transition-all duration-200 hover:border-dashed disabled:cursor-not-allowed disabled:opacity-50"
+				>
+					{$t.common.cancel}
+				</button>
+				<button
+					onclick={() => saveLater(laterInput.trim())}
+					disabled={laterLoading || !laterInput.trim()}
+					class="flex-1 cursor-pointer rounded-full border-4 border-black bg-black px-4 py-2 font-bold text-white transition-all duration-200 hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+				>
+					{laterLoading ? 'saving...' : 'save'}
+				</button>
+			</div>
+		</div>
+	</div>
 {/if}
 
 <!-- Delete Confirmation Modal -->

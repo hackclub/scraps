@@ -15,8 +15,6 @@
 	import OrderStatusBadge from './OrderStatusBadge.svelte';
 	import ResyncAddressesButton from './ResyncAddressesButton.svelte';
 
-	let { hq = false }: { hq?: boolean } = $props();
-
 	interface Order {
 		id: number;
 		quantity: number;
@@ -39,7 +37,7 @@
 		itemId: number;
 		itemName: string;
 		itemImage: string;
-		hq: boolean;
+		laterReason: string | null;
 		userId: number;
 		username: string;
 		userAvatar: string | null;
@@ -61,19 +59,20 @@
 	let orders = $state<Order[]>([]);
 	let peopleWithOpenOrders = $state<{ id: number; username: string }[]>([]);
 	let loading = $state(true);
-	let filter = $state<'all' | 'pending' | 'fulfilled' | 'cancelled'>('pending');
+	let filter = $state<'all' | 'pending' | 'later' | 'fulfilled' | 'cancelled'>('pending');
 	let searchQuery = $state('');
 	let filterItem = $state('');
 	let filterRegion = $state<'' | 'us' | 'intl'>('');
 	let hideConsolations = $state(false);
 	let urlReady = $state(false);
 
-	const LIST_URL_KEY = 'admin-orders-list-url';
+	const LIST_URL_KEY = 'admin-orders-url';
 
 	function loadFiltersFromUrl() {
 		const p = page.url.searchParams;
 		const f = p.get('filter');
-		if (f === 'all' || f === 'pending' || f === 'fulfilled' || f === 'cancelled') filter = f;
+		if (f === 'all' || f === 'pending' || f === 'later' || f === 'fulfilled' || f === 'cancelled')
+			filter = f;
 		searchQuery = p.get('q') ?? '';
 		filterItem = p.get('item') ?? '';
 		const r = p.get('region');
@@ -127,51 +126,6 @@
 		link.download = filename;
 		link.click();
 		URL.revokeObjectURL(url);
-	}
-
-	function exportAllPending() {
-		const nameOf = (a: ShippingAddress | null) =>
-			`${a?.firstName ?? ''} ${a?.lastName ?? ''}`.trim();
-		const rows = pendingOrders
-			.map((o) => ({ o, a: o.currentAddress ?? parseShippingAddress(o.shippingAddress) }))
-			.sort(
-				(x, y) =>
-					(nameOf(x.a) || x.o.username).localeCompare(nameOf(y.a) || y.o.username) ||
-					x.o.userId - y.o.userId ||
-					x.o.id - y.o.id
-			);
-		if (rows.length === 0) return;
-		const columns: [string, (o: Order, a: ShippingAddress | null) => unknown][] = [
-			['order id', (o) => o.id],
-			['item', (o) => o.itemName],
-			['size', (o) => o.size],
-			['quantity', (o) => o.quantity],
-			['full name', (_, a) => nameOf(a)],
-			['username', (o) => o.username],
-			['slack id', (o) => o.slackId],
-			['email', (o) => o.email],
-			['phone', (o, a) => a?.phone || o.phone],
-			['address line 1', (_, a) => a?.address1],
-			['address line 2', (_, a) => a?.address2],
-			['city', (_, a) => a?.city],
-			['state', (_, a) => a?.state],
-			['postal code', (_, a) => a?.postalCode],
-			['country', (_, a) => a?.country]
-		];
-		downloadCsv(
-			[
-				columns.map(([title]) => title),
-				...rows.map(({ o, a }) => columns.map(([, get]) => get(o, a)))
-			],
-			`scraps-hq-orders-${new Date().toISOString().slice(0, 10)}.csv`
-		);
-		const missing = rows.filter(({ a }) => !a).length;
-		showToast(
-			missing > 0
-				? `exported ${rows.length} orders (${missing} without an address)`
-				: `exported ${rows.length} orders`,
-			missing > 0 ? 'error' : 'success'
-		);
 	}
 
 	interface Recipient {
@@ -331,7 +285,8 @@
 	}
 
 	let activeOrders = $derived(orders.filter((o) => !isInactive(o) && !o.hackatimeBanned));
-	let pendingOrders = $derived(activeOrders.filter((o) => !o.isFulfilled));
+	let pendingOrders = $derived(activeOrders.filter((o) => !o.isFulfilled && !o.laterReason));
+	let laterOrders = $derived(activeOrders.filter((o) => !o.isFulfilled && o.laterReason));
 	let cancelledOrders = $derived(orders.filter((o) => isInactive(o) && !o.hackatimeBanned));
 
 	let filteredOrders = $derived.by(() => {
@@ -341,8 +296,10 @@
 				: filter === 'all'
 					? activeOrders
 					: filter === 'pending'
-						? activeOrders.filter((o) => !o.isFulfilled)
-						: activeOrders.filter((o) => o.isFulfilled);
+						? pendingOrders
+						: filter === 'later'
+							? laterOrders
+							: activeOrders.filter((o) => o.isFulfilled);
 
 		if (filterItem) {
 			result = result.filter((o) => o.itemName === filterItem);
@@ -368,6 +325,7 @@
 				if (String(o.id).includes(q)) return true;
 				if (itemQuery && lettersOnly(o.itemName).includes(itemQuery)) return true;
 				if (o.username.toLowerCase().includes(q)) return true;
+				if (o.laterReason?.toLowerCase().includes(q)) return true;
 				if (o.slackId && o.slackId.toLowerCase().includes(q)) return true;
 				const addr = parseShippingAddress(o.shippingAddress);
 				if (addr) {
@@ -420,7 +378,7 @@
 			});
 			if (response.ok) {
 				const all: Order[] = await response.json();
-				orders = all.filter((o) => o.hq === hq);
+				orders = all;
 				peopleWithOpenOrders = [
 					...new Map(
 						all
@@ -450,44 +408,26 @@
 </script>
 
 <svelte:head>
-	<title>{hq ? 'HQ ' : ''}{$t.nav.orders} - {$t.nav.admin} - scraps</title>
+	<title>{$t.nav.orders} - {$t.nav.admin} - scraps</title>
 </svelte:head>
 
 <div class="mx-auto max-w-5xl px-6 pt-24 pb-24 md:px-12">
 	<div class="mb-8 flex items-center justify-between">
 		<div>
-			<h1 class="mb-2 text-4xl font-bold md:text-5xl">{hq ? 'HQ ' : ''}{$t.nav.orders}</h1>
+			<h1 class="mb-2 text-4xl font-bold md:text-5xl">{$t.nav.orders}</h1>
 			<p class="text-lg text-gray-600">
-				{hq ? 'get mihi to work' : $t.admin.manageOrdersAndFulfillment}
+				{$t.admin.manageOrdersAndFulfillment}
 			</p>
-			<a
-				href={hq ? '/admin/orders' : '/admin/orders/hq'}
-				class="mt-2 inline-block font-bold hover:underline"
-			>
-				{hq ? '← other orders' : 'HQ orders →'}
-			</a>
 		</div>
 		{#if !selecting}
 			<div class="flex flex-wrap justify-end gap-2">
-				{#if !hq}
-					<ItemSuggestionsButton />
-				{/if}
+				<ItemSuggestionsButton />
 				<ResyncAddressesButton people={peopleWithOpenOrders} ondone={fetchOrders} />
-				{#if hq}
-					<button
-						onclick={exportAllPending}
-						disabled={pendingOrders.length === 0}
-						class="flex cursor-pointer items-center gap-2 rounded-full border-4 border-black bg-black px-4 py-2 font-bold text-white transition-all duration-200 hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
-					>
-						<Download size={18} />
-						export as csv ({pendingOrders.length})
-					</button>
-				{/if}
 				<button
 					onclick={() => (selecting = true)}
 					class="flex cursor-pointer items-center gap-2 rounded-full border-4 border-black px-4 py-2 font-bold transition-all duration-200 hover:border-dashed"
 				>
-					{#if hq}<SquareCheck size={18} /> select{:else}<Download size={18} /> export{/if}
+					<Download size={18} /> export
 				</button>
 			</div>
 		{/if}
@@ -550,7 +490,16 @@
 					? 'bg-black text-white'
 					: 'hover:border-dashed'}"
 			>
-				{$t.admin.pending} ({activeOrders.filter((o) => !o.isFulfilled).length})
+				{$t.admin.pending} ({pendingOrders.length})
+			</button>
+			<button
+				onclick={() => (filter = 'later')}
+				class="cursor-pointer rounded-full border-4 border-black px-4 py-2 font-bold transition-all duration-200 {filter ===
+				'later'
+					? 'bg-black text-white'
+					: 'hover:border-dashed'}"
+			>
+				fulfill later ({laterOrders.length})
 			</button>
 			<button
 				onclick={() => (filter = 'fulfilled')}
@@ -711,6 +660,11 @@
 								@{order.username}
 							</a>
 						</div>
+						{#if order.laterReason && !order.isFulfilled && !isInactive(order)}
+							<p class="mt-1 text-sm font-bold break-words text-blue-700">
+								later: {order.laterReason}
+							</p>
+						{/if}
 					</div>
 
 					<div class="flex shrink-0 flex-col items-end gap-1.5">

@@ -10,7 +10,7 @@
 		itemImage: string;
 		quantity: number;
 		size: string | null;
-		hq: boolean;
+		laterReason: string | null;
 		differentAddress: boolean;
 	}
 
@@ -35,7 +35,7 @@
 	} = $props();
 
 	const picked = new SvelteSet<number>(
-		untrack(() => options.filter((o) => !o.hq && !o.differentAddress).map((o) => o.id))
+		untrack(() => options.filter((o) => !o.laterReason && !o.differentAddress).map((o) => o.id))
 	);
 	let message = $state(untrack(() => savedMessage));
 	let pickedOptions = $derived(options.filter((o) => picked.has(o.id)));
@@ -77,14 +77,9 @@
 		</p>
 		<div class="mb-3 flex flex-wrap gap-2 text-xs font-bold">
 			<button
-				onclick={() => pickOnly(options.filter((o) => !o.hq && !o.differentAddress))}
+				onclick={() => pickOnly(options.filter((o) => !o.laterReason && !o.differentAddress))}
 				class="cursor-pointer rounded-full border-2 border-black px-3 py-1 hover:border-dashed"
-				>not HQ</button
-			>
-			<button
-				onclick={() => pickOnly(options.filter((o) => o.hq && !o.differentAddress))}
-				class="cursor-pointer rounded-full border-2 border-black px-3 py-1 hover:border-dashed"
-				>HQ only</button
+				>all ready</button
 			>
 			<button
 				onclick={() => pickOnly([])}
@@ -122,13 +117,13 @@
 							{#if o.differentAddress}
 								<span class="block text-xs font-bold text-yellow-700">different address</span>
 							{/if}
+							{#if o.laterReason}
+								<span class="block text-xs font-bold break-words text-blue-700"
+									>later: {o.laterReason}</span
+								>
+							{/if}
 						</span>
 						<QuantityBadge quantity={o.quantity} />
-						{#if o.hq}
-							<span class="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-700"
-								>HQ</span
-							>
-						{/if}
 					</label>
 				</li>
 			{/each}
