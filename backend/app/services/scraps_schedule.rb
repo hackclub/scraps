@@ -14,20 +14,22 @@ module ScrapsSchedule
     }
   end
 
-  def self.projects_open?
-    Time.current <= PROJECTS_CLOSE_AT
+  # Admins can let one user past the deadlines from their admin profile:
+  # allow_ship covers creating and submitting projects, allow_shop covers the shop.
+  def self.projects_open?(user = nil)
+    Time.current <= PROJECTS_CLOSE_AT || user&.allow_ship == true
   end
 
-  def self.shipping_open?
-    Time.current <= SHIP_CLOSE_AT
+  def self.shipping_open?(user = nil)
+    Time.current <= SHIP_CLOSE_AT || user&.allow_ship == true
   end
 
-  def self.shop_open?
-    Time.current <= SHOP_CLOSE_AT
+  def self.shop_open?(user = nil)
+    Time.current <= SHOP_CLOSE_AT || user&.allow_shop == true
   end
 
-  def self.submit_block_reason(conn, project)
-    return nil if shipping_open?
+  def self.submit_block_reason(conn, project, user = nil)
+    return nil if shipping_open?(user)
     return "Shipping closed on Dec 19 and resubmissions closed on Dec 22." if Time.current > RESHIP_CLOSE_AT
 
     not_eligible = "Shipping closed on Dec 19. Only a project that was submitted before then and got rejected can be resubmitted, once, until Dec 22."

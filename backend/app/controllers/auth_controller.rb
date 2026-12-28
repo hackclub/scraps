@@ -213,6 +213,7 @@ class AuthController < ApplicationController
         scraps: balance[:balance],
         role: current_user.role,
         tutorial_completed: current_user.tutorial_completed,
+        allow_ship: current_user.allow_ship,
         explore_enabled: SiteSetting.enabled?(:explore)
       }
     })

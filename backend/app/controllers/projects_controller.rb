@@ -248,7 +248,7 @@ class ProjectsController < ApplicationController
 
   def create
     return render_json({ error: "Unauthorized" }, status: :unauthorized) unless current_user
-    unless ScrapsSchedule.projects_open?
+    unless ScrapsSchedule.projects_open?(current_user)
       msg = "New projects closed on Dec 16."
       return render_json({ error: msg, message: msg }, status: :unprocessable_entity)
     end
@@ -406,7 +406,7 @@ class ProjectsController < ApplicationController
       return render_json({ error: "Project cannot be submitted in current status" }, status: :unprocessable_entity)
     end
 
-    if (closed = ScrapsSchedule.submit_block_reason(conn, project))
+    if (closed = ScrapsSchedule.submit_block_reason(conn, project, current_user))
       return render_json({ error: closed, message: closed }, status: :unprocessable_entity)
     end
 
@@ -442,7 +442,7 @@ class ProjectsController < ApplicationController
       return render_json({ error: "Project can only be unsubmitted while waiting for review" }, status: :unprocessable_entity)
     end
 
-    unless ScrapsSchedule.shipping_open?
+    unless ScrapsSchedule.shipping_open?(current_user)
       msg = "Shipping is closed, so projects can't be unsubmitted anymore."
       return render_json({ error: msg, message: msg }, status: :unprocessable_entity)
     end

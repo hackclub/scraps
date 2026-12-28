@@ -10,6 +10,7 @@ export interface User {
 	scraps: number;
 	role: string;
 	tutorialCompleted: boolean;
+	allowShip?: boolean;
 	exploreEnabled?: boolean;
 }
 

@@ -33,7 +33,7 @@
 		}
 		user = userData;
 		const closeAt = serverConfig.schedule?.projectsCloseAt;
-		projectsOpen = !closeAt || Date.now() <= Date.parse(closeAt);
+		projectsOpen = !!userData.allowShip || !closeAt || Date.now() <= Date.parse(closeAt);
 		fetchProjects();
 	});
 </script>

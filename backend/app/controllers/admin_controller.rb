@@ -2,7 +2,7 @@ class AdminController < ApplicationController
   class GachaponError < StandardError; end
 
   before_action :authenticate_reviewer, only: %i[budget stats users show_user update_notes projects_index update_project_notes reviews show_review submit_review sync_hours]
-  before_action :authenticate_admin, only: %i[update_role user_bonuses delete_bonus orders orders_needs_info_count show_order update_order fulfill_orders update_order_notes update_order_later delete_order restore_order undo_order_preview undo_order reject_all_orders adjust_balance shop_items create_shop_item update_shop_item delete_shop_item gachapons create_gachapon update_gachapon delete_gachapon news_index create_news update_news delete_news compute_pricing compute_roll_costs unship_project user_timeline site_settings update_site_setting community_goal save_community_goal delete_community_goal login_allowlist login_allowlist_users add_login_allowlist delete_login_allowlist raffle_tickets adjust_raffle_tickets item_suggestions delete_item_suggestion fetch_user_address resync_user_orders]
+  before_action :authenticate_admin, only: %i[update_role update_deadline_overrides user_bonuses delete_bonus orders orders_needs_info_count show_order update_order fulfill_orders update_order_notes update_order_later delete_order restore_order undo_order_preview undo_order reject_all_orders adjust_balance shop_items create_shop_item update_shop_item delete_shop_item gachapons create_gachapon update_gachapon delete_gachapon news_index create_news update_news delete_news compute_pricing compute_roll_costs unship_project user_timeline site_settings update_site_setting community_goal save_community_goal delete_community_goal login_allowlist login_allowlist_users add_login_allowlist delete_login_allowlist raffle_tickets adjust_raffle_tickets item_suggestions delete_item_suggestion fetch_user_address resync_user_orders]
   before_action :authenticate_creator, only: %i[delete_user]
 
   def site_settings
@@ -120,7 +120,7 @@ class AdminController < ApplicationController
   def show_user
     target_id = params[:id].to_i
     conn = ActiveRecord::Base.connection
-    target = conn.select_one("SELECT id, username, avatar, slack_id, email, role, internal_notes, created_at, first_name, legal_first_name, legal_last_name, phone, address_line1, address_line2, address_city, address_state, address_postal_code, address_country FROM users WHERE id = #{target_id}")
+    target = conn.select_one("SELECT id, username, avatar, slack_id, email, role, internal_notes, allow_ship, allow_shop, created_at, first_name, legal_first_name, legal_last_name, phone, address_line1, address_line2, address_city, address_state, address_postal_code, address_country FROM users WHERE id = #{target_id}")
     return render_json({ error: "User not found" }, status: :not_found) unless target
 
     projects = conn.select_all("SELECT * FROM projects WHERE user_id = #{target_id} ORDER BY updated_at DESC").to_a
@@ -197,6 +197,7 @@ class AdminController < ApplicationController
         id: target["id"].to_i, username: target["username"], avatar: target["avatar"], slack_id: target["slack_id"],
         email: is_admin_user ? target["email"] : nil, scraps: balance[:balance], role: target["role"],
         internal_notes: target["internal_notes"], created_at: target["created_at"],
+        allow_ship: target["allow_ship"], allow_shop: target["allow_shop"],
         legal_first_name: is_admin_user ? (target["legal_first_name"].presence || target["first_name"]) : nil,
         legal_last_name: is_admin_user ? target["legal_last_name"] : nil,
         phone: is_admin_user ? target["phone"] : nil,
@@ -250,6 +251,20 @@ class AdminController < ApplicationController
     end
 
     render_json({ success: true })
+  end
+
+  def update_deadline_overrides
+    changes = %i[allow_ship allow_shop].each_with_object({}) do |column, memo|
+      key = camelize_key(column.to_s)
+      memo[column] = ActiveModel::Type::Boolean.new.cast(params[key]) == true if params.key?(key)
+    end
+    return render_json({ error: "Nothing to change" }, status: :bad_request) if changes.empty?
+
+    target = User.find_by(id: params[:id].to_i)
+    return render_json({ error: "Not Found" }, status: :not_found) unless target
+
+    target.update!(changes)
+    render_json({ allow_ship: target.allow_ship, allow_shop: target.allow_shop })
   end
 
   def update_notes

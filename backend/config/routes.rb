@@ -174,6 +174,7 @@ Rails.application.routes.draw do
     get    "users/:id",                       to: "admin#show_user"
     delete "users/:id",                       to: "admin#delete_user"
     put    "users/:id/role",                  to: "admin#update_role"
+    put    "users/:id/deadline-overrides",    to: "admin#update_deadline_overrides"
     put    "users/:id/notes",                 to: "admin#update_notes"
     get    "users/:id/bonuses",               to: "admin#user_bonuses"
     get    "users/:id/timeline",              to: "admin#user_timeline"

@@ -982,7 +982,7 @@ class ShopController < ApplicationController
   private
 
   def require_shop_open
-    return if ScrapsSchedule.shop_open?
+    return if ScrapsSchedule.shop_open?(current_user)
 
     msg = "The shop closed on Dec 25."
     render_json({ error: msg, message: msg }, status: :unprocessable_entity)

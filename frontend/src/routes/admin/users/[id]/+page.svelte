@@ -77,6 +77,8 @@
 		scraps: number;
 		role: string;
 		internalNotes: string | null;
+		allowShip: boolean;
+		allowShop: boolean;
 		createdAt: string;
 		legalFirstName?: string | null;
 		legalLastName?: string | null;
@@ -254,6 +256,42 @@
 	let saving = $state(false);
 	let editingNotes = $state('');
 	let editingRole = $state('');
+
+	const deadlineOverrides = [
+		{
+			key: 'allowShip',
+			label: 'allow ship',
+			hint: 'create and submit projects after the deadline'
+		},
+		{ key: 'allowShop', label: 'allow shop', hint: 'buy from the shop after it closed' }
+	] as const;
+	let overrideSaving = $state(false);
+	let overrideError = $state<string | null>(null);
+
+	async function toggleOverride(key: 'allowShip' | 'allowShop') {
+		if (!targetUser || overrideSaving) return;
+		overrideSaving = true;
+		overrideError = null;
+		try {
+			const res = await fetch(`${API_URL}/admin/users/${targetUser.id}/deadline-overrides`, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				credentials: 'include',
+				body: JSON.stringify({ [key]: !targetUser[key] })
+			});
+			const result = await res.json().catch(() => ({}));
+			if (!res.ok || result.error) {
+				overrideError = result.error || `failed to save (${res.status})`;
+				return;
+			}
+			targetUser.allowShip = result.allowShip;
+			targetUser.allowShop = result.allowShop;
+		} catch {
+			overrideError = 'failed to save';
+		} finally {
+			overrideSaving = false;
+		}
+	}
 
 	interface TimelineEvent {
 		type: string;
@@ -944,6 +982,41 @@
 										<AlertTriangle size={12} />
 										banning will redirect this user to fraud.hackclub.com on login
 									</p>
+								{/if}
+							</div>
+
+							<div>
+								<p class="mb-2 text-sm font-bold">after the deadline (saves right away)</p>
+								<div class="space-y-2">
+									{#each deadlineOverrides as { key, label, hint } (key)}
+										{@const enabled = targetUser[key]}
+										<div class="flex items-center justify-between gap-3">
+											<div>
+												<p class="text-sm font-bold">{label}</p>
+												<p class="text-xs text-gray-500">{hint}</p>
+											</div>
+											<button
+												type="button"
+												onclick={() => toggleOverride(key)}
+												disabled={overrideSaving}
+												role="switch"
+												aria-checked={enabled}
+												aria-label={label}
+												class="relative h-9 w-16 shrink-0 cursor-pointer rounded-full border-4 border-black transition-all disabled:opacity-50 {enabled
+													? 'bg-black'
+													: 'bg-white'}"
+											>
+												<span
+													class="absolute top-0.5 h-5 w-5 rounded-full transition-all {enabled
+														? 'left-8 bg-white'
+														: 'left-0.5 bg-black'}"
+												></span>
+											</button>
+										</div>
+									{/each}
+								</div>
+								{#if overrideError}
+									<p class="mt-1 text-xs text-red-600">{overrideError}</p>
 								{/if}
 							</div>
 						{/if}
